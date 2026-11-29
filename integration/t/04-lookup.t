@@ -20,6 +20,22 @@ use InternetDataIntegration::Staging qw(PROD STAGING client facts key skip_reaso
 # A stable address, the one the README teaches.
 use constant PROBE => '146.70.116.130';
 
+# A keyed answer is whole or capped. The CI key's organization is on the free plan and usually has
+# the day's full lookups spent, so a lookup EITHER answers with cap_reached false OR raises a
+# quota_exceeded whose result is the basics with cap_reached true. Returns the answer and whether
+# it was capped; anything else the call raised is fatal.
+sub answer_or_capped {
+    my ($what, $run) = @_;
+    my $result = eval { $run->() };
+    return ($result, 0) if $result;
+    my $error = $@;
+    BAIL_OUT("$what: " . (ref $error ? $error->kind . " $error" : $error))
+        unless ref $error && $error->isa('InternetData::Error') && $error->kind eq 'quota_exceeded' && $error->result;
+    is($error->status, 200, "$what: a capped answer raises with its status");
+    is($error->retryable, 0, "$what: and is not retryable");
+    return ($error->result, 1);
+}
+
 for my $env ([production => PROD], [staging => STAGING]) {
     my ($name, $base) = @$env;
 
@@ -111,26 +127,26 @@ subtest 'the CI key reaches the wire, and its answer keeps the keyless one' => s
         'the key reached the wire, so nothing below ran keyless');
     note("plan: $plan->{key}, tier $plan->{tier}");
 
-    my $result = $keyed->lookup(PROBE);
+    my ($result, $capped) = answer_or_capped('a keyed lookup', sub { $keyed->lookup(PROBE) });
     my $keyless = client(api_key => undef, cache_size => 0)->lookup(PROBE);
     my %served = map { $_ => 1 } $result->fields;
-    for my $field (grep { $_ ne 'trial_expired' } $keyless->fields) {
+    for my $field ($keyless->fields) {
         ok($served{$field}, "the keyed answer keeps $field, which the basics serve");
     }
-    if ($result->has('trial_expired')) {
-        # A free-plan key: its organization's first lookups of the UTC day are answered in full, and
-        # the rest with the basics, so which half a run sees depends on how many of the day's are left.
-        is($result->has('is_hosting'), $result->trial_expired ? 0 : 1,
-            'is_hosting is served exactly while the day\'s full answers last');
-        is($result->has($_), $result->trial_expired ? 0 : 1, "$_ is served exactly while they last")
-            for qw(company abuse);
-    }
-    else {
-        is($result->has('is_hosting'), 1, 'a paid plan serves is_hosting');
-    }
+    # An answer to a key says whether it is whole: its organization's first lookups of the UTC day
+    # are answered in full and the rest with the basics, so which half a run sees depends on how many
+    # of the day's are left. Asserted by relation, never by a count.
+    is($result->has('cap_reached'), 1, 'an answer to a key carries cap_reached');
+    is($result->cap_reached, $capped ? 1 : 0, 'which is true exactly when the lookup raised');
+    is($result->has('is_hosting'), $capped ? 0 : 1, 'is_hosting is served exactly while the answer is whole');
+    is($result->has($_), $capped ? 0 : 1, "$_ is served exactly while it is whole") for qw(company abuse);
+    ok(!$result->can('trial_expired'), 'and trial_expired is gone from the result');
 
+    # A batch returns even when its entry is capped: that entry's value is the error.
     my $one = $keyed->lookup_batch([PROBE])->{+PROBE};
-    isa_ok($one, 'InternetData::Result', 'a keyed batch of one');
+    ok(ref $one eq 'InternetData::Result' || (ref $one && $one->kind eq 'quota_exceeded'
+        && $one->result && $one->result->cap_reached),
+        'a keyed batch of one is answered, or its entry is the capped answer');
 
     my $before = () = facts();
     my $answers = $keyed->lookup_batch([PROBE, '8.8.8.8']);
@@ -139,7 +155,9 @@ subtest 'the CI key reaches the wire, and its answer keeps the keyless one' => s
         # Batch is a paid plan's, and a free-plan key's batch of two is refused
         # as a bad request: either way, each address is answered or refused alone.
         ok(ref $answer eq 'InternetData::Result' || (ref $answer && $answer->kind eq 'bad_request'
-            && $answer->status == 402), "$ip in a keyed batch of two is answered, or refused as a 402");
+            && $answer->status == 402) || (ref $answer && $answer->kind eq 'quota_exceeded'
+            && $answer->result && $answer->result->cap_reached),
+            "$ip in a keyed batch of two is answered, refused as a 402 or the capped answer");
         note("$ip: " . (ref $answer eq 'InternetData::Result' ? 'answered' : "refused: $answer"));
     }
     my @sent = (facts())[$before .. scalar(facts()) - 1];
@@ -153,10 +171,10 @@ subtest "Googlebot's own address and user agent is a verified bot, where the ans
     plan skip_all => 'the installed release sends no user_agent' unless eval { InternetData->VERSION('1.20.0'); 1 };
     my $agent = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
 
-    my $result = eval { client(cache_size => 0)->lookup('66.249.66.1', user_agent => $agent) };
-    BAIL_OUT("looking 66.249.66.1 up with Googlebot's user agent: $@") unless $result;
+    my ($result, $capped) = answer_or_capped("looking 66.249.66.1 up with Googlebot's user agent",
+        sub { client(cache_size => 0)->lookup('66.249.66.1', user_agent => $agent) });
 
-    if ($result->has('trial_expired') && $result->trial_expired) {
+    if ($capped) {
         # An answer of the basics never carries the verdict, or is_bot.
         is($result->has('user_agent'), 0, 'an answer without every field carries no user_agent');
         return;
