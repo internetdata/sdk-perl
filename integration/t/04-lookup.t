@@ -23,7 +23,7 @@ use constant PROBE => '146.70.116.130';
 for my $env ([production => PROD], [staging => STAGING]) {
     my ($name, $base) = @$env;
 
-    subtest "a lookup without a key answers Unlimited's fields on $name" => sub {
+    subtest "a lookup without a key answers the basics on $name" => sub {
         my $client = client(base_url => $base, api_key => undef, cache_size => 0);
         my $result = $client->lookup(PROBE);
 
@@ -32,16 +32,20 @@ for my $env ([production => PROD], [staging => STAGING]) {
         for my $flag (qw(is_tor is_relay is_anycast)) {
             like($result->$flag // 'undef', qr/\A[01]\z/, "$flag is served as 0 or 1");
         }
-        # A paid plan's flags: served, they read 0 or 1, and Unlimited's answer may not carry them, which
+        # A paid plan's flags: served, they read 0 or 1, and the basics may not carry them, which
         # reads as undef and never as false.
         for my $flag (qw(is_bot is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver is_bittorrent)) {
             like($result->$flag // 'absent', qr/\A(?:[01]|absent)\z/, "$flag reads as 0, 1 or absent");
         }
         ok(length $result->location->{country}, 'location names the country');
-        ok(length $result->company->{name}, 'company names who holds it');
+        # company and abuse are a paid plan's or a free key's full answers': a keyless answer carries neither,
+        # which reads as undef and never as an empty object.
+        is($result->has('company'), 0, 'company is not in the basics, so it is absent');
+        is($result->company, undef, 'and reads as undef');
+        is($result->has('abuse'), 0, 'and so is the abuse contact');
         # undef, 0 and '' are all false in Perl, which is exactly why these are
         # asserted on PRESENCE rather than on the value.
-        is($result->has('is_hosting'), 0, 'is_hosting is not in Unlimited, so it is absent');
+        is($result->has('is_hosting'), 0, 'is_hosting is not in the basics, so it is absent');
         is($result->is_hosting, undef, 'and reads as undef rather than as false');
         is($result->has('vpn'), 0, 'and so is the VPN detail');
         ok(!exists $result->location->{city}, 'and the city inside location');
@@ -111,14 +115,15 @@ subtest 'the CI key reaches the wire, and its answer keeps the keyless one' => s
     my $keyless = client(api_key => undef, cache_size => 0)->lookup(PROBE);
     my %served = map { $_ => 1 } $result->fields;
     for my $field (grep { $_ ne 'trial_expired' } $keyless->fields) {
-        ok($served{$field}, "the keyed answer keeps $field, which Unlimited serves");
+        ok($served{$field}, "the keyed answer keeps $field, which the basics serve");
     }
     if ($result->has('trial_expired')) {
-        # A free-plan key: its organization's trial is answered in full, and the
-        # rest as Unlimited's, so which half a run sees depends on how much of the
-        # trial is left.
+        # A free-plan key: its organization's first lookups of the UTC day are answered in full, and
+        # the rest with the basics, so which half a run sees depends on how many of the day's are left.
         is($result->has('is_hosting'), $result->trial_expired ? 0 : 1,
-            'is_hosting is served exactly while the trial lasts');
+            'is_hosting is served exactly while the day\'s full answers last');
+        is($result->has($_), $result->trial_expired ? 0 : 1, "$_ is served exactly while they last")
+            for qw(company abuse);
     }
     else {
         is($result->has('is_hosting'), 1, 'a paid plan serves is_hosting');
@@ -152,7 +157,7 @@ subtest "Googlebot's own address and user agent is a verified bot, where the ans
     BAIL_OUT("looking 66.249.66.1 up with Googlebot's user agent: $@") unless $result;
 
     if ($result->has('trial_expired') && $result->trial_expired) {
-        # Unlimited's answer never carries the verdict, or is_bot.
+        # An answer of the basics never carries the verdict, or is_bot.
         is($result->has('user_agent'), 0, 'an answer without every field carries no user_agent');
         return;
     }
