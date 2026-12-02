@@ -587,6 +587,17 @@ subtest 'an IPv4-mapped address is the IPv4 address it carries' => sub {
         is_deeply([keys %$answers], [$ip], "$ip: a batch keys the answer as asked");
         is($answer && $answer->can('ip') && $answer->ip, $carries, "$ip: and answers it as $carries");
         is_deeply(\@batch_sent, [$carries], "$ip: the batch sent $carries alone");
+
+        # Beside its plain form, with no cache to share one answer: the two
+        # spellings are one address, sent once and answered under each.
+        @batch_sent = ();
+        my $both = lookups(retries => 0, cache_size => 0)->lookup_batch([$ip, $carries]);
+        is_deeply([sort keys %$both], [sort $ip, $carries], "$ip: a batch beside $carries keys both");
+        for my $asked ($ip, $carries) {
+            my $one = $both->{$asked};
+            is($one && $one->can('ip') && $one->ip, $carries, "$ip: $asked is answered as $carries");
+        }
+        is_deeply(\@batch_sent, [$carries], "$ip: beside $carries, the batch sent it once");
     }
 };
 
