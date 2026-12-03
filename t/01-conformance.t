@@ -300,6 +300,8 @@ subtest 'a bogon is answered locally in the widest shape' => sub {
     }
     is($result->hostname, $bogon->{hostname}, 'hostname is empty');
     is_deeply($result->hosted_domains, $bogon->{hostedDomains}, 'hosted_domains is 0');
+    ok($result->has('reverse_ip'), 'reverse_ip is present');
+    is_deeply($result->reverse_ip, $bogon->{answer}{reverse_ip}, 'reverse_ip is 0 with no domains');
     my %want = map { ($_ => reads_as($bogon->{answer}{$_})) } keys %{ $bogon->{answer} };
     my %got = %$result;
     delete $got{_raw};
