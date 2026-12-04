@@ -977,7 +977,7 @@ sub _wait {
 
 # Checked BEFORE the promise is built, not after: Mojo::UserAgent starts a
 # transaction as soon as one is created, so croaking later would still have spent
-# a request from the caller's allowance.
+# a request from the caller's quota.
 sub _assert_blocking_ok {
     my ($self, $method) = @_;
     return unless Mojo::IOLoop->is_running;
@@ -1031,7 +1031,7 @@ InternetData - the official Perl client for the InternetData API
 
     use InternetData;
 
-    my $client = InternetData->new;
+    my $client = InternetData->new(api_key => $ENV{INTERNETDATA_API_KEY});
     my $result = $client->lookup('146.70.116.130');
 
     say $result->asn->{name};
@@ -1057,14 +1057,12 @@ before writing an C<if>.
 
 =item api_key
 
-Your API key. Without one a lookup answers the basics: C<ip>, C<is_bogon>, the
-Tor, relay and anycast flags, C<location> to the country, C<asn> and
-C<hostname>. A free key answers every field on its organization's first lookups
-each UTC day, then the basics, which a lookup raises as C<quota_exceeded> (see
-L</lookup>); a paid plan answers every field, and a batch needs one. The database calls need a key carrying the C<db.download> scope, and
-keys are default-deny, so an existing key reaches them only once the scope is
-added to it. An empty or blank key is the same as none, and sends no
-C<Authorization> header.
+Your API key: create a free one in the L<console|https://app.internetdata.io>. A
+free key answers the basics on its organization's quota, and past the quota each
+lookup raises C<quota_exceeded> (see L</lookup>). The Data plan answers every
+field, and a batch needs a paid plan. The database calls need a key carrying the
+C<db.download> scope, and keys are default-deny, so an existing key reaches them
+only once the scope is added to it.
 The key is trimmed, so one read from a file with its newline works; a key still
 holding a control character, or a character past U+00FF, croaks here.
 
@@ -1080,8 +1078,8 @@ Addresses held in this client's cache. Defaults to 10000; B<0 disables caching>.
 =item cache_ttl
 
 How long an answer stays fresh, in seconds. Defaults to 3600. An answer whose
-C<cap_reached> is true stays a minute at most, and each call it answers raises
-again.
+C<cap_reached> is true (none is today) stays a minute at most, and each call it
+answers raises again.
 
 =item concurrency
 
@@ -1123,18 +1121,17 @@ Returns an L<InternetData::Result>, or dies with an L<InternetData::Error>.
 C<retries> and C<timeout> are the per-call options, as they are on C<lookup_asn>,
 C<lookup_domain>, C<my_ip> and C<my_entitlement>.
 
-When your organization's lookups with every field are used up (a free key's for
-the UTC day, a paid key's quota or overage cap), the API still answers with the
-basics and C<cap_reached>, and the call dies with a C<quota_exceeded>
-L<InternetData::Error> whose C<result> is that answer, so a lookup never runs on
-without the fields it was built on unnoticed. Catching the error is the one way to
-carry on, and no option turns it off. It is never retried, and a bogon and an
-answer without a key never raise it.
+The API answers a spent quota with a C<429> without C<Retry-After>, and the call
+dies with a C<quota_exceeded> L<InternetData::Error> that is never retried. An
+answer with C<cap_reached> true (none is today) dies with the same kind and a
+C<result>, the answer itself, so a lookup never runs on without the fields it was
+built on unnoticed. Catching the error is the one way to carry on, and no option
+turns it off. A bogon never raises either.
 
     my $result = eval { $client->lookup($ip) };
     if (my $err = $@) {
         die $err unless ref $err && $err->isa('InternetData::Error') && $err->kind eq 'quota_exceeded';
-        $result = $err->result;     # the basics, with cap_reached 1
+        $result = $err->result if $err->result;     # an answer with cap_reached 1
     }
 
 C<$ip> is an IPv4 or IPv6 address. Anything else is refused before it is sent,
@@ -1145,7 +1142,7 @@ C<user_agent> is the C<User-Agent> header of the request you are deciding on:
     my $result = $client->lookup($ip, user_agent => $ua_header);
     $result->user_agent->{verdict};   # verified, spoofed, unverifiable or not_bot
 
-With every field, on a paid plan or a free key's full answers, the answer then carries
+On the Data plan the answer then carries
 L<InternetData::Result/user_agent>: the agent it names, and whether this address
 bears that out. An empty one is none, and one longer than 1024 characters is sent
 whole, since the API reads its first 1024. An answer to an agent is cached apart
@@ -1157,17 +1154,17 @@ answered locally, with no C<user_agent>.
     my $as = $client->lookup_asn(9009);
 
 What every database says about one AS, as an L<InternetData::AsnResult>. The AS
-number is sent as given, so C<'AS9009'> works too. Not cached and not batched. An
-answer with C<cap_reached> dies as a lookup's does, with the answer as the error's
-C<result>.
+number is sent as given, so C<'AS9009'> works too. Not cached and not batched. A
+spent quota, and an answer with C<cap_reached> true, die as a lookup's do, the
+latter with the answer as the error's C<result>.
 
 =head2 lookup_domain
 
     my $domain = $client->lookup_domain('example.com');
 
 What every database says about one domain, as an L<InternetData::DomainResult>.
-Not cached and not batched. An answer with C<cap_reached> dies as a lookup's does,
-with the answer as the error's C<result>.
+Not cached and not batched. A spent quota, and an answer with C<cap_reached>
+true, die as a lookup's do, the latter with the answer as the error's C<result>.
 
 =head2 my_ip
 
@@ -1175,10 +1172,11 @@ with the answer as the error's C<result>.
 
 Looks up the address this client is calling from, returning an
 L<InternetData::Result>. It takes C<retries>, C<timeout> and C<user_agent>, as
-C<lookup> does, and dies as it does on an answer with C<cap_reached>.
+C<lookup> does, and dies as it does on a spent quota or an answer with
+C<cap_reached> true.
 
 The same answer C<lookup> would give for that address, at the same cost against
-your allowance. The address is the one our edge observed, so a call made through
+your organization's quota. The address is the one our edge observed, so a call made through
 a proxy or a VPN reports the exit it left through - usually the point of asking.
 
 Deliberately B<not cached>. The cache is keyed by address, and which address this
@@ -1197,14 +1195,13 @@ Named for what it answers rather than C<me>, which sits one letter from C<my_ip>
 and means something quite different: one is which address you are calling FROM,
 the other is what the key you are calling WITH may spend.
 
-Unlike a lookup there is no useful unauthenticated answer, so a client built
-without an API key gets an unauthorized error rather than a partial one.
+This call needs an API key: it is about the key's own organization.
 
-Usage counts against the allowance window - on a paid plan the anniversary of
-the subscription, not the calendar month and not the billing period, and on the
-free plan the UTC day - and it is the same number a lookup is gated on.
-C<hard_limit> is C<undef> when we never stop serving, which is not the same as a
-limit of zero.
+Usage counts against your organization's quota, from C<window_start> to
+C<window_end>, and it is the same number a lookup is gated on. C<hard_limit> is
+where the plan's answers stop (on the free plan, the quota); C<undef> means never,
+the normal state of a paid plan with no overage cap, which is not the same as
+zero.
 
 Deliberately B<not cached>: the whole point is what has been spent, and a cached
 answer is a wrong one within seconds of the next request.
@@ -1215,9 +1212,11 @@ answer is a wrong one within seconds of the next request.
 
 Returns a hash reference keyed by address. Duplicates in C<@ips> collapse to one
 request, bogons never reach the network, and an address that failed carries its
-L<InternetData::Error> as its value instead of failing the batch, an answer with
-C<cap_reached> included: that address's value is a C<quota_exceeded> error whose
-C<result> is the answer, and the batch still returns. C<retries>,
+L<InternetData::Error> as its value instead of failing the batch. A C<429>
+without C<Retry-After> is a spent quota: an entry the API refused with one is a
+C<quota_exceeded> error, and a chunk it refused as a whole marks every address in
+it the same way. So does an answer with C<cap_reached> true (none is today), whose
+error carries the answer as its C<result>, and the batch still returns. C<retries>,
 C<concurrency> and C<timeout> are the per-call options, and the timeout bounds
 each chunk.
 
@@ -1230,12 +1229,11 @@ for each one:
 An address with none, or an empty one, is looked up plainly. Where two spellings
 of one IPv4-mapped address carry different agents, the first listed is sent.
 
-There is no cap on how many addresses one call takes: everything not answered
-locally goes out in chunks of up to 1000, the most one request carries. The batch
-endpoint needs a paid plan: without a key every address in a request of two
-or more carries an C<unauthorized> L<InternetData::Error>, and a free-plan
-key's request of two or more a C<bad_request> one (HTTP 402). A request of
-one address is answered as its lookup would be.
+One call takes any number of addresses: everything not answered locally goes out
+in chunks of up to 1000, the most one request carries. The batch endpoint needs a
+paid plan: a free key's request of two or more addresses is a C<bad_request>
+L<InternetData::Error> for each (HTTP 402). A request of one address is answered
+as its lookup would be.
 
 Perl hashes have no insertion order, so iterate your own list if order matters:
 
