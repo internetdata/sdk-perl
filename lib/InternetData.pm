@@ -59,6 +59,11 @@ my $PROXY_DETAIL = [fields => [
     (map { [$_ => ['string']] } qw(provider provider_name)), (map { [$_ => ['date']] } qw(first_seen last_seen)),
     (map { [$_ => ['integer']] } qw(hits hits_days_pct providers_num)),
 ]];
+# An ISP proxy's detail: no hit counts, and a confidence the API may extend, so a string.
+my $ISPPROXY_DETAIL = [fields => [
+    (map { [$_ => ['string']] } qw(provider provider_name confidence)),
+    (map { [$_ => ['date']] } qw(first_seen last_seen)),
+]];
 my $PUBPROXY_DETAIL = [fields => [
     [entry => ['boolean']], [exit => ['boolean']], [protocols => [list => ['string']]],
     [num_ports => ['integer']], [num_proxies => ['integer']],
@@ -136,11 +141,12 @@ our $LOOKUP = [fields => [
     (map { [$_ => ['boolean']] } qw(is_resproxy is_dcproxy is_mobproxy is_pubproxy is_hosting is_cdn)),
     [is_anycast => ['boolean'], 1],
     (map { [$_ => ['boolean'], NOT_NULL] } qw(
-        is_bot is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver is_bittorrent
+        is_bot is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver is_bittorrent is_ispproxy
     )),
     [vpn => $CLASS_DETAIL], (map { [$_ => $CLASS_DETAIL, 1] } qw(tor relay)),
     (map { [$_ => $PROXY_DETAIL] } qw(resproxy dcproxy mobproxy)), [pubproxy => $PUBPROXY_DETAIL],
     (map { [$_ => $CLASS_DETAIL] } qw(hosting cdn)), [bot => $BOT_DETAIL], [carrier => $CARRIER_DETAIL],
+    [ispproxy => $ISPPROXY_DETAIL, NOT_NULL],
     [satellite => $SATELLITE_DETAIL], [ssh => $SSH_DETAIL], [smtp => $SMTP_DETAIL],
     [web => [list => $WEB_SERVER]], [dns_resolver => $DNS_RESOLVER_DETAIL], [bittorrent => $BITTORRENT_DETAIL],
     [location => $LOCATION, 1], [asn => $ASN, 1], [company => $COMPANY, NOT_NULL], [hostname => ['string'], 1],

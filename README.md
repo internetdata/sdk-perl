@@ -44,6 +44,8 @@ print $result->company->{name};       # M247 LTD Vienna Infrastructure, on the D
 print $result->abuse->{email};        # where to report abuse from the address, on the Data plan
 ```
 
+`is_ispproxy` and `ispproxy` are on the Data plan too: an ISP proxy, a proxy server in a datacenter on address space an internet service provider registers or announces, so you can treat it apart from a datacenter proxy (`is_dcproxy`). `ispproxy` names the proxy network where one is known and how sure we are (`confidence`: `high`, `medium` or `low`), and is `{}` when `is_ispproxy` is false.
+
 ### Is that crawler who it says it is?
 
 Pass the `User-Agent` of the request you are deciding on, and on the Data plan the answer says whose agent it names and whether this address bears that out:
@@ -362,7 +364,7 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-A free key's answers are the basics, which leave out `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags and `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them (`bot` says whose bot uses the address), `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location->{city}`. Every answer carries `cap_reached`, which is always false and stays for the clients that read it; a true one is raised as `quota_exceeded`, so you read it only from that error's `result`. `user_agent` is there only when the lookup sent one, on the Data plan. A field your plan does not include is absent, which never means "we checked and found nothing". Perl makes that easy to miss, since `undef` and `0` are both false.
+A free key's answers are the basics, which leave out `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags (`is_ispproxy` among them) and `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them (`bot` says whose bot uses the address), `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location->{city}`. Every answer carries `cap_reached`, which is always false and stays for the clients that read it; a true one is raised as `quota_exceeded`, so you read it only from that error's `result`. `user_agent` is there only when the lookup sent one, on the Data plan. A field your plan does not include is absent, which never means "we checked and found nothing". Perl makes that easy to miss, since `undef` and `0` are both false.
 
 ```perl
 if ($result->is_hosting // 0) { ... }          # absent counts as false

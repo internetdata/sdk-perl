@@ -8,12 +8,12 @@ use Carp ();
 our $VERSION = '2.1.0';
 
 our @FLAGS = qw(
-    is_vpn is_tor is_relay is_resproxy is_dcproxy is_mobproxy is_pubproxy is_hosting is_cdn
+    is_vpn is_tor is_relay is_resproxy is_dcproxy is_mobproxy is_ispproxy is_pubproxy is_hosting is_cdn
     is_bot is_anycast is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver is_bittorrent
 );
 # Each flag's detail: an object, or for Web IP a list of the web servers found.
 our @DETAILS = qw(
-    vpn tor relay resproxy dcproxy mobproxy pubproxy hosting cdn bot carrier satellite ssh smtp
+    vpn tor relay resproxy dcproxy mobproxy ispproxy pubproxy hosting cdn bot carrier satellite ssh smtp
     web dns_resolver bittorrent
 );
 # Where the address is and who holds it, copied as served: objects, and the
@@ -161,12 +161,19 @@ On every answer: C<1> or C<0>.
 
 The paid flags: C<1>, C<0>, or C<undef> when your plan omits the field.
 
+=head2 is_ispproxy
+
+On the Data plan: C<1>, C<0>, or C<undef> on an answer of the basics, which does
+not carry it. An ISP proxy is a proxy server in a datacenter, on address space an
+internet service provider registers or announces, so you can treat it apart from
+a datacenter proxy (C<is_dcproxy>).
+
 =head2 is_bot, is_carrier, is_satellite, is_ssh, is_smtp, is_web, is_dns_resolver, is_bittorrent
 
 On the Data plan: C<1>, C<0>, or C<undef> on an answer of the basics, which does
 not carry them.
 
-=head2 vpn, tor, relay, resproxy, dcproxy, mobproxy, pubproxy, hosting, cdn, bot, carrier, satellite, ssh, smtp, web, dns_resolver, bittorrent
+=head2 vpn, tor, relay, resproxy, dcproxy, mobproxy, ispproxy, pubproxy, hosting, cdn, bot, carrier, satellite, ssh, smtp, web, dns_resolver, bittorrent
 
 The detail behind each flag, as plain hash references (C<web> an array reference
 of the web servers found), or C<undef> when your plan omits them. The basics
@@ -174,6 +181,11 @@ answer C<tor> and C<relay>; a paid plan answers them all. C<bot> names whose
 bot uses the address (C<provider>, C<provider_name>), its bots as their user
 agents name them (C<agents>), what they do (C<categories>) and whether the
 operator vouches for the address (C<verified>, C<identity>, C<verified_by>).
+C<ispproxy> names the proxy network where one is known (C<provider>,
+C<provider_name>), the first and last day it was listed (C<first_seen>,
+C<last_seen>) and how sure we are (C<confidence>: C<high>, C<medium> or C<low>,
+and a value the API adds later as served); it carries no hit counts, and is
+empty when C<is_ispproxy> is false.
 
 =head2 location, asn, hostname
 
