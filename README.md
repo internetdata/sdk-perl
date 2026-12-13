@@ -360,7 +360,7 @@ my $registration = $client->oauth->register(
     ['http://127.0.0.1:8765/callback'], client_name => 'Your App');
 ```
 
-Each redirect URI must be https on a public host name, or http on a loopback address, which then matches any port. Nothing is kept until a person approves the client, so an app with no client ID saved can simply register again.
+Each redirect URI must be https on a public host name, or http on a loopback address, which then matches any port. Nothing is kept until a person approves the client, so an app with no client ID saved can register again.
 
 ### Absent is not false
 
