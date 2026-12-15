@@ -48,7 +48,7 @@ print $result->abuse->{email};        # where to report abuse from the address, 
 
 ### Is that crawler who it says it is?
 
-Pass the `User-Agent` of the request you are deciding on, and on the Data plan the answer says whose agent it names and whether this address bears that out:
+Pass the `User-Agent` of the request you are deciding on, and on a paid plan that includes it the answer says whose agent it names and whether this address bears that out:
 
 ```perl
 my $result = $client->lookup('66.249.66.1', user_agent => $request_user_agent);
@@ -75,7 +75,7 @@ print $domain->has_mx;          # 1 or 0
 
 The AS number is sent as given, so `9009` and `'AS9009'` both work. Neither call is cached or batched, and `lookup_asn_p` and `lookup_domain_p` are the non-blocking forms. They return an `InternetData::AsnResult` and an `InternetData::DomainResult`, which read like a lookup's result. `lookup` takes an address alone, and refuses anything else as a `bad_request` before sending it.
 
-On the Data plan an AS's answer carries `reverse_asn` and a domain's carries `reverse_ip`, `reverse_ns`, `reverse_mx` and `company`, each a plain hash reference. `hosted_domains` is deprecated for `reverse_ip` on an address and `reverse_asn` on an AS, and `cohosted_domains` for `reverse_ip` on a domain: each is served as the same object and stays until the next major release.
+On a paid plan that includes them, an AS's answer carries `reverse_asn` and a domain's carries `reverse_ip`, `reverse_ns`, `reverse_mx` and `company`, each a plain hash reference. `hosted_domains` is deprecated for `reverse_ip` on an address and `reverse_asn` on an AS, and `cohosted_domains` for `reverse_ip` on a domain: each is served as the same object and stays until the next major release.
 
 ### Your own address
 
@@ -364,7 +364,7 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-A free key's answers are the basics, which leave out `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags (`is_ispproxy` among them) and `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them (`bot` says whose bot uses the address), `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location->{city}`. Every answer carries `cap_reached`, which is always false and stays for the clients that read it; a true one is raised as `quota_exceeded`, so you read it only from that error's `result`. `user_agent` is there only when the lookup sent one, on the Data plan. A field your plan does not include is absent, which never means "we checked and found nothing". Perl makes that easy to miss, since `undef` and `0` are both false.
+A free key's answers are the basics, which leave out `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags (`is_ispproxy` among them) and `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them (`bot` says whose bot uses the address), `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location->{city}`. Every answer carries `cap_reached`, which is always false and stays for the clients that read it; a true one is raised as `quota_exceeded`, so you read it only from that error's `result`. `user_agent` is there only when the lookup sent one, on a paid plan that includes it. A field your plan does not include is absent, which never means "we checked and found nothing". Perl makes that easy to miss, since `undef` and `0` are both false.
 
 ```perl
 if ($result->is_hosting // 0) { ... }          # absent counts as false

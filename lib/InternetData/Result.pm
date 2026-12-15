@@ -39,8 +39,8 @@ our %MEMBERS = (
 # quota_exceeded from the client.
 our @MARKERS = qw(cap_reached);
 # What the user agent sent with the lookup names, and whether the address bears
-# it out: on an answer on the Data plan to a lookup that sent one, and on no
-# other, so never on a bogon's.
+# it out: on an answer on a paid plan that includes it to a lookup that sent one,
+# and on no other, so never on a bogon's.
 our @VERDICTS = qw(user_agent);
 
 my %KNOWN = map { $_ => 1 } 'ip', 'is_bogon', @FLAGS, @DETAILS, @OBJECTS, @VERDICTS, @MARKERS;
@@ -220,8 +220,8 @@ beside it, until the next major release.
 
 What the user agent sent with the lookup names, and whether the address bears it
 out, as a plain hash reference, or C<undef> on an answer that does not carry it:
-one to a lookup that sent no C<user_agent>, one on a free key, and a bogon's,
-which is answered locally. It carries C<agent> (the agent the user agent
+one to a lookup that sent no C<user_agent>, one on a plan that does not include it
+(a free key's among them), and a bogon's, which is answered locally. It carries C<agent> (the agent the user agent
 names, such as C<Googlebot> or C<Chrome>, C<Unknown> where it names none),
 C<kind> (C<browser>, C<inapp>, C<automation>, C<bot>, C<ai-bot>, C<http-client>
 or C<unknown>) and C<verdict>: C<verified> when the agent's operator vouches for

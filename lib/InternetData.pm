@@ -1153,7 +1153,7 @@ C<user_agent> is the C<User-Agent> header of the request you are deciding on:
     my $result = $client->lookup($ip, user_agent => $ua_header);
     $result->user_agent->{verdict};   # verified, spoofed, unverifiable or not_bot
 
-On the Data plan the answer then carries
+On a paid plan that includes it the answer then carries
 L<InternetData::Result/user_agent>: the agent it names, and whether this address
 bears that out. An empty one is none, and one longer than 1024 characters is sent
 whole, since the API reads its first 1024. An answer to an agent is cached apart
