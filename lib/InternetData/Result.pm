@@ -116,7 +116,7 @@ InternetData::Result - what an address lookup answers
     $result->is_anycast;            # 0
     $result->location->{country};   # the ISO 3166 country code
     $result->asn->{name};           # who runs the announcing network
-    ($result->company // {})->{name};   # who holds the address, on the Data plan
+    ($result->company // {})->{name};   # who holds the address, on a paid plan that includes it
 
     $result->is_hosting;            # 1, 0, or undef when your plan omits it
     $result->is_hosting // 0;       # read an absent field as false
@@ -163,14 +163,14 @@ The paid flags: C<1>, C<0>, or C<undef> when your plan omits the field.
 
 =head2 is_ispproxy
 
-On the Data plan: C<1>, C<0>, or C<undef> on an answer of the basics, which does
+On a paid plan that includes it: C<1>, C<0>, or C<undef> on an answer of the basics, which does
 not carry it. An ISP proxy is a proxy server in a datacenter, on address space an
 internet service provider registers or announces, so you can treat it apart from
 a datacenter proxy (C<is_dcproxy>).
 
 =head2 is_bot, is_carrier, is_satellite, is_ssh, is_smtp, is_web, is_dns_resolver, is_bittorrent
 
-On the Data plan: C<1>, C<0>, or C<undef> on an answer of the basics, which does
+On a paid plan that includes them: C<1>, C<0>, or C<undef> on an answer of the basics, which does
 not carry them.
 
 =head2 vpn, tor, relay, resproxy, dcproxy, mobproxy, ispproxy, pubproxy, hosting, cdn, bot, carrier, satellite, ssh, smtp, web, dns_resolver, bittorrent
@@ -191,13 +191,13 @@ empty when C<is_ispproxy> is false.
 
 On every answer. C<location> and C<asn> are plain hash references whose paid
 members are absent on the basics: C<location> carries the country there and the
-city, coordinates and the rest on the Data plan, and C<asn> its C<type> likewise.
+city, coordinates and the rest on a paid plan, and C<asn> its C<type> likewise.
 C<hostname> is the reverse-DNS name, an empty string where there is none.
 
 =head2 company, abuse
 
-The company that uses the address and where to report abuse from it, on the Data
-plan, as plain hash references, or C<undef> on an answer of the basics, which
+The company that uses the address and where to report abuse from it, on a paid
+plan that includes them, as plain hash references, or C<undef> on an answer of the basics, which
 does not carry them: C<has('company')> says which.
 A served one always carries C<name> and C<domain>, or C<email>, and the rest of
 each is a paid member as inside C<location>. A bogon's carries every member
@@ -207,7 +207,7 @@ empty.
 
 =head2 whois, rwhois, reverse_ip
 
-Paid: the WHOIS and RWHOIS records for the range, and how many domains point at
+On a paid plan that includes them: the WHOIS and RWHOIS records for the range, and how many domains point at
 the address with the 10 most popular (C<< {total => 4, domains => [...]} >>), or
 C<undef> when your plan omits them.
 

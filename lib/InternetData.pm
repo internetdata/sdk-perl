@@ -1070,8 +1070,8 @@ before writing an C<if>.
 
 Your API key: create a free one in the L<console|https://app.internetdata.io>. A
 free key answers the basics on its organization's quota, and past the quota each
-lookup raises C<quota_exceeded> (see L</lookup>). The Data plan answers every
-field, and a batch needs a paid plan. The database calls need a key carrying the
+lookup raises C<quota_exceeded> (see L</lookup>). A paid plan answers more, and a
+batch needs one. The database calls need a key carrying the
 C<db.download> scope, and keys are default-deny, so an existing key reaches them
 only once the scope is added to it.
 The key is trimmed, so one read from a file with its newline works; a key still
