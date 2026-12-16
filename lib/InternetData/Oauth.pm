@@ -306,7 +306,7 @@ sub _poll_p {
     # number would otherwise wait nothing and ask again at once, for good.
     $left = 0 unless $left > 0;
     my $to_deadline = $left <= $poll->{interval};
-    return $self->{sleep_p}->($to_deadline ? $left : $poll->{interval})->then(sub {
+    return $self->_sleep_p($to_deadline ? $left : $poll->{interval})->then(sub {
         # A wait that ran to the deadline ends the poll without reading the clock
         # again: a timer may wake before the clock has moved its whole delay, and
         # the deadline would then read as not yet reached.
@@ -329,6 +329,16 @@ sub _poll_p {
             return $self->_poll_p($poll);
         });
     });
+}
+
+# One wait, taken in pieces of at most InternetData::LONGEST_WAIT. The interval and the lifetime are both
+# the server's, and Mojo's reactor spins on a single timer of about 9.2e15 seconds or more (measured: a
+# sixth of a core, for good, at 2**63 - 1 with nothing else on the loop).
+sub _sleep_p {
+    my ($self, $seconds) = @_;
+    my $longest = InternetData::LONGEST_WAIT();
+    return $self->{sleep_p}->($seconds) if $seconds <= $longest;
+    return $self->{sleep_p}->($longest)->then(sub { $self->_sleep_p($seconds - $longest) });
 }
 
 sub _exchange_p {
