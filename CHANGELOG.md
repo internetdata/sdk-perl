@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.6.1 are described by their release commits.
 
+## 2.4.1 - 2026-12-16
+
+### Fixes
+
+- Wait out a device sign-in's interval or lifetime in pieces, never as one timer ([`e3805d7`](https://github.com/internetdata/sdk-perl/commit/e3805d70c53d6afe12fd1b8b49bff02165e17de1))
+
 ## 2.4.0 - 2026-12-16
 
 ### Features
