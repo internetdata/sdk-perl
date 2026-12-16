@@ -443,7 +443,7 @@ subtest 'the cache expires and evicts' => sub {
 };
 
 subtest 'a capped answer raises quota_exceeded from every call, and no option turns it off' => sub {
-    my $message = q{this organization's lookups with every field are used up; this answer has the basics};
+    my $message = q{this organization's quota is used up; this answer has the basics};
     my $capped = lookup_body(ip => '9.9.9.1', cap_reached => \1);
     my $origin = InternetDataTest::Origin->new(sub {
         my ($c) = @_;
