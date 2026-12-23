@@ -122,7 +122,7 @@ your plan omits it.
 
 =head2 cohosted_domains
 
-Deprecated: use L</reverse_ip>, which answers the same object. Kept, served
+Deprecated: use L</"hosting, reverse_ip">, which answers the same object. Kept, served
 beside it, until the next major release.
 
 =head2 web, redirects, backlinks
