@@ -24,8 +24,8 @@ our @EXPORT_OK = qw(
 # the default base URL does in production.
 use constant STAGING => 'https://api-staging.internetdata.io';
 
-# Production's, for the lookups a run makes without a key: they cost no one's
-# allowance, and only production answers its own data.
+# Production's, for the lookups a run makes without a key: they cost no organization's
+# quota, and only production answers its own data.
 use constant PROD => 'https://api.internetdata.io';
 
 # A read-only console key for one organization, licensed to a couple of the
