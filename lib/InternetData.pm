@@ -327,8 +327,7 @@ sub lookup_p {
     Carp::croak('lookup: expected an IP address') if !defined $ip || !length $ip;
     $self->_check_options('lookup', \%options, 'retries', 'timeout', 'user_agent');
     my $agent = _agent('lookup', $options{user_agent});
-    # Judged, cached and sent as the IPv4 address it carries, if it is mapped.
-    $ip = InternetData::Bogon::unmapped($ip);
+    $ip = InternetData::Bogon::wire($ip);
     # This API answers an AS or a domain at the same path, as an answer this call
     # cannot read, so one sent here would come back as three retried server_errors.
     return Mojo::Promise->reject(InternetData::Error->new(
@@ -541,18 +540,18 @@ sub lookup_batch_p {
     # Bogons are answered locally and cached answers are reused; everything else
     # goes to the batch endpoint in chunks of up to 1000 addresses, with at most
     # `limit` chunks in flight. An IPv4-mapped address is sent as the address it
-    # carries, once however many of its spellings were asked, and answered under
-    # each one asked.
+    # carries, and any other IPv6 address in its canonical text, once however many
+    # of its spellings were asked, and answered under each one asked.
     my @asked = grep { defined && length } @$ips;
     # Each address's agent, keyed by the address as sent: where two spellings of
-    # one IPv4-mapped address carry different agents, the first listed is sent.
+    # one address carry different agents, the first listed is sent.
     my %agents;
     for my $ip (@asked) {
         my $agent = _agent('lookup_batch', $wanted ? $wanted->{$ip} : undef);
-        $agents{ InternetData::Bogon::unmapped($ip) } //= $agent if defined $agent;
+        $agents{ InternetData::Bogon::wire($ip) } //= $agent if defined $agent;
     }
     my %seen;
-    my @unique = grep { !$seen{$_}++ } map { InternetData::Bogon::unmapped($_) } @asked;
+    my @unique = grep { !$seen{$_}++ } map { InternetData::Bogon::wire($_) } @asked;
     my %answers;
     my @pending;
     my %joined;
@@ -600,7 +599,7 @@ sub lookup_batch_p {
     # A capped answer, fresh, cached or joined, is that address's quota_exceeded.
     return $done->then(sub {
         return { map {
-            my $answer = $answers{ InternetData::Bogon::unmapped($_) };
+            my $answer = $answers{ InternetData::Bogon::wire($_) };
             ($_ => _capped($answer) || $answer);
         } @asked };
     });

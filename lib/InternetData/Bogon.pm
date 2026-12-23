@@ -4,7 +4,7 @@ use strict;
 use warnings;
 
 use Mojo::JSON ();
-use Socket qw(AF_INET AF_INET6 inet_pton);
+use Socket qw(AF_INET AF_INET6 inet_ntop inet_pton);
 
 use InternetData::Bogons;
 use InternetData::Result;
@@ -53,6 +53,20 @@ sub unmapped {
     my $addr = _pton(AF_INET6, $ip);
     return $ip unless defined $addr && substr($addr, 0, 12) eq ("\0" x 10) . "\xff\xff";
     return join '.', unpack 'C4', substr($addr, 12);
+}
+
+# The address as it is judged, sent and cached: the IPv4 address an IPv4-mapped
+# one carries, any other valid IPv6 address in its canonical text (RFC 5952, as
+# the API writes `ip`), so every spelling of one is one cache entry and one
+# request. A bogon keeps the text it came as, which its local answer carries as
+# `ip`; an IPv4 address and a string that is no address are left as given.
+sub wire {
+    my ($ip) = @_;
+    $ip = unmapped($ip);
+    return $ip unless defined $ip && index($ip, ':') >= 0;
+    my $addr = _pton(AF_INET6, $ip);
+    return $ip if !defined $addr || is_bogon($ip);
+    return inet_ntop(AF_INET6, $addr);
 }
 
 # The address without the zone an IPv6 one can carry, which names an interface
