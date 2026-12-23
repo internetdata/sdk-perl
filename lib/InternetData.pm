@@ -1270,8 +1270,10 @@ for each one:
 
     my $answers = $client->lookup_batch(\@ips, user_agents => { '66.249.66.1' => $ua_header });
 
-An address with none, or an empty one, is looked up plainly. Where two spellings
-of one IPv4-mapped address carry different agents, the first listed is sent.
+An address with none, or an empty one, is looked up plainly. Two spellings of one
+address, an IPv4-mapped one and the IPv4 address it carries included, are sent as
+one: where they carry different agents, the first listed is sent, and each
+spelling is answered with its verdict.
 
 One call takes any number of addresses: everything not answered locally goes out
 in chunks of up to 1000, the most one request carries. The batch endpoint needs a
