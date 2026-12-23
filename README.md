@@ -151,7 +151,7 @@ An answer with `cap_reached` true (none does today) is cached for 60 seconds at 
 
 ### Private and reserved addresses
 
-Private, loopback, link-local, documentation and multicast addresses (and their IPv6 equivalents, including the 6to4 and Teredo ranges) are in no database. The library answers them locally, so they cost no request and no quota:
+Private, loopback, link-local, documentation and multicast addresses (and their IPv6 equivalents, including the 6to4 and Teredo ranges) are in no database. The library answers them locally, so they cost no request and no quota. An IPv6 address with a zone, such as `fe80::1%eth0`, is judged without it, and the answer's `ip` is the text you passed:
 
 ```perl
 my $result = $client->lookup('192.168.1.1');
