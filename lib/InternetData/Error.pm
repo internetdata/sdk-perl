@@ -215,11 +215,11 @@ C<quota_exceeded>, C<server_error> or C<network>.
 
 C<rate_limited> and C<quota_exceeded> both arrive as HTTP 429 and are not the
 same thing. A rate limit is the API protecting itself, carries C<Retry-After>,
-and retrying works. A spent allowance carries no such header: the organization's
-quota, or a paid plan's overage cap, where retrying will not help until it resets
-or the organization turns on overage or raises the cap, or, with no key, the
-address's lookups for the UTC day, which are used up until 00:00 UTC while a free
-key answers. The header is the only thing that separates the two kinds.
+and retrying works. A spent quota carries no such header: the organization's, or
+with no key the address's own. Retrying an organization's will not help until it
+resets or the organization turns on overage or raises the cap. An address's own
+is used until it resets, and a free key answers meanwhile. The header is the only
+thing that separates the two kinds.
 
 A lookup, batch entry, AS or domain answer carrying C<cap_reached> true (none
 does today) raises a C<quota_exceeded> too, never retried: its status is C<200>,
