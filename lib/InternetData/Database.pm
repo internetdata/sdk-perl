@@ -315,8 +315,9 @@ InternetData::Database - the licensed database downloads
 =head1 DESCRIPTION
 
 Every call this API has, reached through L<InternetData/database>. Access is
-granted by contract rather than self-serve, and needs a key carrying the
-C<db.download> scope.
+granted by contract rather than self-serve, though every organization holds the
+Open databases from the start, and needs a key carrying the C<db.download>
+scope.
 
 The downloads are the whole of this API today, so this namespace covers one
 domain rather than several. It is here because the sibling L<VPNDetection>
