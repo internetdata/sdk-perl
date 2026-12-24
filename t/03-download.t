@@ -367,6 +367,39 @@ subtest 'a write that fails part way fails the call with its reason' => sub {
     }
 };
 
+# The write can succeed and the file still be lost: a small database sits in
+# perl's buffer until the close, and the rename comes after that.
+subtest 'a close or a rename that fails is the library\'s error too' => sub {
+    my $origin = origin_for(\&whole_database);
+    my $db = client_for($origin)->database;
+
+    for my $case (
+        ['close', qr/could not write the database to %s\.part: /, sub {
+            symlink '/dev/full', "$_[0].part" or die "could not link to /dev/full: $!";
+        }],
+        ['rename', qr/could not move the database into place at %s: /, sub {
+            mkdir $_[0] or die "could not make $_[0]: $!";
+        }],
+    ) {
+        my ($step, $says, $arrange) = @$case;
+        SKIP: {
+            skip 'needs /dev/full', 5 if $step eq 'close' && !-c '/dev/full';
+            my ($dir, $path) = temp_path();
+            $arrange->($path);
+
+            my $written = eval { $db->download('bogon_ip_v1', 'csvgz', $path) };
+            my $error = $@;
+
+            ok(!defined $written, "$step: the call fails");
+            is(ref $error, 'InternetData::Error', "$step: with the library's error");
+            is(ref $error && $error->kind, 'network', "$step: of the kind a failed write is");
+            my $pattern = sprintf $says, quotemeta $path;
+            like("$error", qr/\A${pattern}[^\n]*\z/, "$step: saying why");
+            ok(!-e "$path.part" && !-l "$path.part" && !-f $path, "$step: no file is left behind");
+        }
+    }
+};
+
 subtest 'the promise forms transfer too' => sub {
     my $origin = origin_for(\&whole_database);
     my ($dir, $path) = temp_path();

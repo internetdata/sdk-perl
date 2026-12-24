@@ -161,11 +161,13 @@ sub download_p {
         print {$handle} $_[0] or die "could not write the database to $partial: $!\n";
     })->then(sub {
         my $written = shift;
-        close $handle or die "could not write the database to $partial: $!";
-        rename $partial, $path or die "could not move the database into place at $path: $!";
+        close $handle or die "could not write the database to $partial: $!\n";
+        rename $partial, $path or die "could not move the database into place at $path: $!\n";
         return $written;
     })->catch(sub {
-        my $error = shift;
+        # A failed close or rename dies with a string; every failure reaches the
+        # caller as the library's error.
+        my $error = InternetData::Error->wrap(shift);
         close $handle;
         unlink $partial;
         die $error;
@@ -421,6 +423,11 @@ The bytes land in a neighboring C<.part> file that is renamed on completion, so
 a transfer that dies half way leaves nothing behind that reads as a whole
 database. A body that stops early is raised rather than accepted: the file is
 never left short and silent.
+
+A full disk, or a destination that cannot take the file, dies with a C<network>
+L<InternetData::Error> that says what failed. C<retryable> is true on it, but a
+second try fetches the whole database again, so free the space or correct the
+path first.
 
 =head2 download_bytes($id, $format)
 
