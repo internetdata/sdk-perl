@@ -11,6 +11,7 @@ use Mojo::URL;
 use Mojo::UserAgent;
 use Mojo::Util ();
 use Scalar::Util ();
+use overload ();
 
 use InternetData::AsnResult;
 use InternetData::Bogon ();
@@ -324,10 +325,10 @@ sub lookup {
 
 sub lookup_p {
     my ($self, $ip, %options) = @_;
-    Carp::croak('lookup: expected an IP address') if !defined $ip || !length $ip;
+    Carp::croak('lookup: expected an IP address') if !defined $ip || !_is_text($ip) || !length $ip;
     $self->_check_options('lookup', \%options, 'retries', 'timeout', 'user_agent');
     my $agent = _agent('lookup', $options{user_agent});
-    $ip = InternetData::Bogon::wire($ip);
+    $ip = InternetData::Bogon::wire("$ip");
     # This API answers an AS or a domain at the same path, as an answer this call
     # cannot read, so one sent here would come back as three retried server_errors.
     return Mojo::Promise->reject(InternetData::Error->new(
@@ -351,7 +352,10 @@ sub lookup_p {
     }
 
     my $flight = $self->_board($key);
-    my $url = $self->_url('/' . Mojo::Util::url_escape($ip, '^A-Za-z0-9\-._~:'), _agent_query($agent));
+    # Escaped as its UTF-8 bytes: url_escape writes a character past U+00FF as its
+    # code point, which the server reads as other text.
+    my $path = '/' . Mojo::Util::url_escape(Mojo::Util::encode('UTF-8', $ip), '^A-Za-z0-9\-._~:');
+    my $url = $self->_url($path, _agent_query($agent));
     my $retries = defined $options{retries} ? $options{retries} : $self->{retries};
     # Anything that dies before a request is under way lands the flight too, or
     # every later lookup of the address would wait on it forever.
@@ -417,6 +421,13 @@ sub _land {
     delete $self->{flights}{$key}
         if $self->{flights}{$key} && $self->{flights}{$key} == $flight;
     return $ok ? $flight->resolve($value) : $flight->reject($value);
+}
+
+# Whether a value reads as an address's text: a string, or an object that prints
+# as one. Any other reference would be sent under the name Perl prints for it.
+sub _is_text {
+    my ($value) = @_;
+    return !ref $value || defined overload::Method($value, '""');
 }
 
 # The cache and flight key of an address and the agent sent with it. A NUL can
@@ -543,6 +554,8 @@ sub lookup_batch_p {
     # carries, and any other IPv6 address in its canonical text, once however many
     # of its spellings were asked, and answered under each one asked.
     my @asked = grep { defined && length } @$ips;
+    Carp::croak('lookup_batch: expected an IP address') if grep { !_is_text($_) } @asked;
+    @asked = map {"$_"} @asked;
     # Each address's agent, keyed by the address as sent: where two spellings of
     # one address carry different agents, the first listed is sent.
     my %agents;
@@ -1178,8 +1191,11 @@ turns it off. A bogon never raises either.
         $result = $err->result if $err->result;     # an answer with cap_reached 1
     }
 
-C<$ip> is an IPv4 or IPv6 address. Anything else is refused before it is sent,
-as a C<bad_request> naming C<lookup_asn> and C<lookup_domain>.
+C<$ip> is an IPv4 or IPv6 address, as a string or an object that prints as one.
+C<undef>, an empty string or any other reference croaks, and so does such a
+reference in C<lookup_batch>'s list. Any other text that is no address is refused
+before it is sent, as a C<bad_request> naming C<lookup_asn> and
+C<lookup_domain>.
 
 C<user_agent> is the C<User-Agent> header of the request you are deciding on:
 
