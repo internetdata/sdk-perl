@@ -400,6 +400,32 @@ subtest 'a close or a rename that fails is the library\'s error too' => sub {
     }
 };
 
+# A 204 has no file in it and says nothing of the caller's request, so it is the
+# server failing: retried, as an answer that cannot be read is.
+subtest 'a 204 from object storage is a retried server_error' => sub {
+    my $empty = 1;
+    my $origin = origin_for(sub {
+        my ($c) = @_;
+        return $c->rendered(204) if $empty-- > 0;
+        whole_database($c);
+    });
+    my ($dir, $path) = temp_path();
+    my $db = client_for($origin, retries => 1)->database;
+
+    my $written = eval { $db->download('bogon_ip_v1', 'csvgz', $path) };
+    is($written, length $DATABASE, 'the retry brought the file');
+    is(scalar(grep { $_ eq '/presigned' } $origin->paths), 2, 'the 204 was asked again');
+
+    $origin->reset;
+    $empty = 1_000;
+    my $bytes = eval { $db->download_bytes('bogon_ip_v1', 'csvgz') };
+    my $error = $@;
+    ok(!defined $bytes, 'a 204 every time is no empty file');
+    is(ref $error && $error->kind, 'server_error', 'but a server_error');
+    is(ref $error && $error->status, 204, 'with its status');
+    is(scalar(grep { $_ eq '/presigned' } $origin->paths), 2, 'once the retry is spent');
+};
+
 subtest 'the promise forms transfer too' => sub {
     my $origin = origin_for(\&whole_database);
     my ($dir, $path) = temp_path();

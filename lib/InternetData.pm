@@ -777,6 +777,12 @@ sub _stream_p {
     return $self->_start_p($tx, 0)->then(sub {
         die $stopped if defined $stopped;
         my $res = shift->res;
+        # A 2xx that is not the file, a 204 say, is the server failing, as an
+        # unreadable answer is, so it is retried like a 5xx.
+        die InternetData::Error->new(
+            kind => 'server_error', status => $res->code,
+            message => 'object storage answered the download link with status ' . $res->code . ', not the file',
+        ) if $res->is_success && $res->code != 200;
         # No body to read: the handler above kept nothing that was not a 200,
         # because nothing bounds the size of what a storage host puts in a
         # refusal. So the message names where the refusal came from, and the
