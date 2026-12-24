@@ -48,7 +48,10 @@ sub lookup {
             timezone => 'Europe/Vienna', currency_code => 'EUR', currency_name => 'Euro',
             currency_symbol => 'E', flag_emoji => 'AT', flag_unicode => 'U+1F1E6 U+1F1F9',
         },
-        asn => { asn => 9009, name => 'M247 Europe SRL', domain => 'm247global.com', type => 'hosting', prefix => '9.9.9.0/24' },
+        asn => {
+            asn => 9009, name => 'M247 Europe SRL', domain => 'm247global.com', type => 'hosting',
+            prefix => '9.9.9.0/24', country => 'RO', rpki_status => 'not_found',
+        },
         hostname => '',
         %overrides,
     };

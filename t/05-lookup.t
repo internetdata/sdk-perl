@@ -275,7 +275,7 @@ subtest 'the paid flags, company and abuse are absent from an answer of the basi
     is($answers->{'9.9.9.2'}->is_web, 1, 'and one with them reads them');
     is_deeply($answers->{'9.9.9.2'}->abuse, $objects{abuse}, 'and its abuse');
 
-    $body = lookup_body(asn => { map { $_ => $basics->{asn}{$_} } qw(asn name domain prefix country) });
+    $body = lookup_body(asn => { map { $_ => $basics->{asn}{$_} } qw(asn name domain prefix country rpki_status) });
     my $untyped = eval { $client->lookup('9.9.9.9') };
     ok($untyped, 'an ASN without its network type is read') or diag("$@");
     ok(!exists $untyped->asn->{type}, 'and has no type');
@@ -848,6 +848,11 @@ subtest 'a member of the wrong type or a null is a retried server_error' => sub 
         ['lookup, an ASN type of null', 'lookup', { %$lookup, asn => { %{ $lookup->{asn} }, type => undef } }],
         ['lookup, an ASN type of 1', 'lookup', { %$lookup, asn => { %{ $lookup->{asn} }, type => 1 } }],
         ['lookup, an ASN without its prefix', 'lookup', { %$lookup, asn => { map { $_ => $lookup->{asn}{$_} } qw(asn name domain type) } }],
+        (map { my $gone = $_; (
+            ["lookup, an ASN without its $gone", 'lookup',
+                { %$lookup, asn => { map { $_ => $lookup->{asn}{$_} } grep { $_ ne $gone } keys %{ $lookup->{asn} } } }],
+            ["lookup, an ASN $gone of null", 'lookup', { %$lookup, asn => { %{ $lookup->{asn} }, $gone => undef } }],
+        ) } qw(country rpki_status)),
         ['lookup, a bot of "x"', 'lookup', { %$lookup, bot => 'x' }],
         ['lookup, a bot whose agents is a string', 'lookup', { %$lookup, bot => { agents => 'Googlebot' } }],
         ['lookup, a bot verified of "true"', 'lookup', { %$lookup, bot => { verified => 'true' } }],

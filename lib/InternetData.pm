@@ -130,8 +130,8 @@ my $LOCATION = [fields => [
     (map { [$_ => ['string']] } qw(geoname_id dma_code last_changed)),
 ]];
 my $ASN = [fields => [
-    [asn => ['integer'], 1], (map { [$_ => ['string'], 1] } qw(name domain prefix)),
-    [type => ['string'], NOT_NULL], (map { [$_ => ['string']] } qw(country rpki_status)),
+    [asn => ['integer'], 1], (map { [$_ => ['string'], 1] } qw(name domain prefix country rpki_status)),
+    [type => ['string'], NOT_NULL],
 ]];
 my $COMPANY = [fields => [
     (map { [$_ => ['string'], 1] } qw(name domain)), (map { [$_ => ['string']] } qw(type country)),
