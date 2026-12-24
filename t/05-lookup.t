@@ -202,9 +202,8 @@ subtest 'absent and false are different values, natively' => sub {
     like($@, qr/unknown field/, 'has croaks on a name that is not a field');
 };
 
-# The basics carry none of the eight flags, nor company or abuse, that a paid plan or a
-# free key's full answers add, so an answer without them reads, and each reads as absent
-# where it was never served.
+# The basics carry none of the eight flags, nor company or abuse, that a paid plan adds, so
+# an answer without them reads, and each reads as absent where it was never served.
 subtest 'the paid flags, company and abuse are absent from an answer of the basics and present on a paid one' => sub {
     my @paid = @InternetDataTest::PAID_FLAGS;
     my %objects = %InternetDataTest::PAID_OBJECTS;

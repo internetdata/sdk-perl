@@ -78,7 +78,7 @@ for my $env ([production => PROD], [staging => STAGING]) {
             like($result->$flag // 'absent', qr/\A(?:[01]|absent)\z/, "$flag reads as 0, 1 or absent");
         }
         ok(length $result->location->{country}, 'location names the country');
-        # company and abuse are a paid plan's or a free key's full answers': a keyless answer carries neither,
+        # company and abuse are a paid plan's: a keyless answer carries neither,
         # which reads as undef and never as an empty object.
         is($result->has('company'), 0, 'company is not in the basics, so it is absent');
         is($result->company, undef, 'and reads as undef');

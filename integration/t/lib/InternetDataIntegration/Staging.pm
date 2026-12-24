@@ -28,15 +28,14 @@ use constant STAGING => 'https://api-staging.internetdata.io';
 # quota, and only production answers its own data.
 use constant PROD => 'https://api.internetdata.io';
 
-# A read-only console key for one organization, licensed to a couple of the
-# smallest published databases, so a run may download everything it is entitled
-# to and still move a few kilobytes.
+# A read-only console key for one organization. A run downloads what it is
+# licensed for, the Open databases every organization holds included, and passes
+# over any file past the ceiling below.
 use constant SECRET => 'INTERNETDATA_STAGING_KEY';
 
 # Every transfer is budgeted against `metadata`'s published size BEFORE it
-# starts. The licensed databases are a few kilobytes; published ones reach
-# 5.34 GiB, so a mistyped ID is the difference between a free run and a very
-# slow one.
+# starts, and a file past the budget is not moved: either the suite is pointed
+# somewhere unintended or the database has outgrown CI.
 use constant SIZE_CEILING => 8 * 1024 * 1024;
 
 # The vocabularies the published schema documents. Asserted as membership rather

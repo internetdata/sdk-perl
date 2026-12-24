@@ -15,7 +15,7 @@ use InternetDataIntegration::Staging qw(STAGING);
 # server allows 30 a minute per source address, shared with every other SDK's
 # run from the same runner.
 
-# Already public in the CLI's source, and the only client staging accepts.
+# A client the server registers, already public in the CLI's source.
 my $CLIENT_ID = 'internetdata-cli';
 # The authorization server is the apex, not the API host the client is built on.
 my $ISSUER = 'https://staging.internetdata.io';
