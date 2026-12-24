@@ -156,9 +156,9 @@ sub download_p {
     binmode $handle;
 
     return $self->_transfer_p('download', $id, $format, \%options, sub {
-        # A failure writing is the caller's to read rather than ours to retry: a
-        # full disk and a reset socket are different problems.
-        print {$handle} $_[0] or die "could not write the database to $partial: $!";
+        # Never retried, since bytes have arrived: it reaches the caller as the
+        # InternetData::Error a broken transfer is, saying what failed.
+        print {$handle} $_[0] or die "could not write the database to $partial: $!\n";
     })->then(sub {
         my $written = shift;
         close $handle or die "could not write the database to $partial: $!";

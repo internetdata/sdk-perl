@@ -738,6 +738,7 @@ sub _stream_p {
     $tx->res->max_message_size(0);
 
     my $received = 0;
+    my $stopped;
     # Unsubscribing Mojo's own reader is what stops the body being collected into
     # the message. The subscriber hangs off the transaction, so holding the
     # transaction strongly inside it would be a cycle the interpreter never
@@ -749,12 +750,21 @@ sub _stream_p {
         # An error body is neither written out nor held: the status is what
         # separates a lapsed link from a refused one, and nothing bounds the size
         # of what a storage host puts in the body of a refusal.
-        return unless $weak && ($weak->res->code || 0) == 200;
+        return if defined $stopped || !($weak && ($weak->res->code || 0) == 200);
         $received += length $bytes;
-        $on_chunk->($bytes);
+        return if eval { $on_chunk->($bytes); 1 };
+        # A die out of here is only warned about by Mojo's reactor, and the
+        # transfer then ends, late or never, without naming the cause. So it is
+        # kept for the call to fail with, and the connection closed.
+        $stopped = $@;
+        Mojo::IOLoop->next_tick(sub {
+            my $stream = $weak && !$weak->is_finished && Mojo::IOLoop->stream($weak->connection);
+            $stream->close if $stream;
+        });
     });
 
     return $self->_start_p($tx, 0)->then(sub {
+        die $stopped if defined $stopped;
         my $res = shift->res;
         # No body to read: the handler above kept nothing that was not a 200,
         # because nothing bounds the size of what a storage host puts in a
@@ -774,6 +784,7 @@ sub _stream_p {
         return $received;
     }, sub {
         my $error = shift;
+        die $stopped if defined $stopped;
         # From 9.54 the same body rejects as `Premature connection close`, which
         # says nothing of how far it got, so the lengths are added to it.
         my $short = _short_transfer($tx->res, $received, $error);
