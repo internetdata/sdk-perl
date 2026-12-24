@@ -255,6 +255,12 @@ sub new {
     my $cache_size = defined $args{cache_size} ? $args{cache_size} : 10_000;
     Carp::croak('InternetData->new: concurrency must be a whole number, 1 or more') unless _is_count($concurrency, 1);
     Carp::croak('InternetData->new: retries must be a whole number, 0 or more') unless _is_count($retries, 0);
+    Carp::croak('InternetData->new: cache_size must be a whole number, 0 or more') unless _is_count($cache_size, 0);
+    # NaN compares false with any time, so a NaN lifetime never went stale and
+    # held every answer for good; a negative or non-numeric one cached nothing.
+    my $cache_ttl = defined $args{cache_ttl} ? $args{cache_ttl} : 3600;
+    Carp::croak('InternetData->new: cache_ttl must be a number of seconds, 0 or more')
+        unless !ref $cache_ttl && Scalar::Util::looks_like_number($cache_ttl) && $cache_ttl >= 0;
     # Mojo arms a negative or non-numeric bound as a timer that fires at once, so
     # every call would fail as a network error after reaching the server.
     my $timeout = defined $args{timeout} ? $args{timeout} : 30;
@@ -286,10 +292,7 @@ sub new {
         # string such as '0.0' is true, so it would be a timer that fires at once
         # rather than no bound.
         timeout => 0 + $timeout,
-        cache => $cache_size > 0 ? InternetData::Cache->new(
-            max => $cache_size,
-            ttl => defined $args{cache_ttl} ? $args{cache_ttl} : 3600,
-        ) : undef,
+        cache => $cache_size > 0 ? InternetData::Cache->new(max => 0 + $cache_size, ttl => 0 + $cache_ttl) : undef,
         # The addresses with a request in flight, each a promise its waiters
         # take the answer from (see _board).
         flights => {},
@@ -1142,13 +1145,14 @@ calls both answer. L</oauth> signs in at the apex, C<https://internetdata.io>.
 
 =item cache_size
 
-Addresses held in this client's cache. Defaults to 10000; B<0 disables caching>.
+Addresses held in this client's cache, a whole number from 0. Defaults to 10000;
+B<0 disables caching>.
 
 =item cache_ttl
 
-How long an answer stays fresh, in seconds. Defaults to 3600. An answer whose
-C<cap_reached> is true (none is today) stays a minute at most, and each call it
-answers raises again.
+How long an answer stays fresh, in seconds, a number from 0. Defaults to 3600; at
+0 nothing stays. An answer whose C<cap_reached> is true (none is today) stays a
+minute at most, and each call it answers raises again.
 
 =item concurrency
 
