@@ -1108,15 +1108,19 @@ subtest 'a batch entry of the wrong type is that address error alone' => sub {
         '9.9.9.2' => lookup_body(ip => '9.9.9.2', hosted_domains => { total => '3' }),
         '9.9.9.6' => lookup_body(ip => '9.9.9.6', reverse_ip => { total => '3' }),
         '9.9.9.3' => lookup_body(ip => '9.9.9.3', is_bogon => undef),
+        '9.9.9.7' => undef,
         '1.1.1.1' => lookup_body(ip => '1.1.1.1', pubproxy => {}),
     );
-    my %errors = ('9.9.9.4' => { status => '400', error => 'bad' }, '9.9.9.5' => { status => 400, error => undef });
+    my %errors = (
+        '9.9.9.4' => { status => '400', error => 'bad' }, '9.9.9.5' => { status => 400, error => undef },
+        '9.9.9.8' => undef,
+    );
     my $origin = InternetDataTest::Origin->new(sub { $_[0]->render(json => { results => \%results, errors => \%errors }) });
     my $client = InternetData->new(base_url => $origin->url, retries => 1, cache_size => 0);
     my $answers = $client->lookup_batch([sort(keys %results, keys %errors)]);
 
-    is($answers->{'1.1.1.1'}->ip, '1.1.1.1', 'the readable entry is the answer');
-    for my $ip (qw(9.9.9.1 9.9.9.2 9.9.9.3 9.9.9.4 9.9.9.5 9.9.9.6)) {
+    is(eval { $answers->{'1.1.1.1'}->ip }, '1.1.1.1', 'the readable entry is the answer');
+    for my $ip (qw(9.9.9.1 9.9.9.2 9.9.9.3 9.9.9.4 9.9.9.5 9.9.9.6 9.9.9.7 9.9.9.8)) {
         isa_ok($answers->{$ip}, 'InternetData::Error', $ip);
         is($answers->{$ip}->kind, 'server_error', "$ip: a server_error");
         is($answers->{$ip}->status, 200, "$ip: carrying the status");

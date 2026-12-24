@@ -876,13 +876,14 @@ sub _json_p {
 # undef when the value has the shape, else what the API answered wrong, naming
 # the member by its path. A string is told from a number by the scalar Mojo::JSON
 # decoded it into, as InternetData::Oauth does, since nothing else in Perl tells
-# `"7"` from `7`. No list entry or map value may be null.
+# `"7"` from `7`. No list entry or map value may be null, bar a batch entry.
 sub _nonconforming {
     my ($shape, $value, $at) = @_;
     my ($kind, $inner) = @$shape;
     my $wrong = sub { 'the API answered ' . (@$at ? join('.', @$at) : 'the answer') . ' of the wrong type' };
-    return $wrong->() unless defined $value;
+    # A batch entry, a null one included, is judged by _lookup_chunk_p.
     return undef if $kind eq 'any';
+    return $wrong->() unless defined $value;
     if ($kind eq 'string') {
         return InternetData::Oauth::_is_string($value) ? undef : $wrong->();
     }
