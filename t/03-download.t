@@ -426,6 +426,86 @@ subtest 'a 204 from object storage is a retried server_error' => sub {
     is(scalar(grep { $_ eq '/presigned' } $origin->paths), 2, 'once the retry is spent');
 };
 
+# download_url hands the Location back as the link and both transfers fetch it,
+# so one that is no whole URL is an answer the call cannot read: the library's own
+# server_error, retried like any other. The query is the link's signature, which
+# the message must not repeat.
+subtest 'a Location that is no http or https URL is a retried server_error' => sub {
+    my $location;
+    my $origin = InternetDataTest::Origin->new(sub {
+        my ($c) = @_;
+        $c->res->headers->location($location) if defined $location;
+        $c->rendered(302);
+    });
+    my $db = client_for($origin, retries => 1)->database;
+
+    my $absent = 'the API redirected without a Location header';
+    my $no_url = 'the API redirected to a Location that is not an http or https URL';
+    my $signed = '?X-Amz-Signature=5ecr3t51gnature';
+    for my $case (
+        ['absent', undef, $absent],
+        ['empty', '', $absent],
+        ['blank', '   ', $absent],
+        ['words', 'not a url', $no_url],
+        ['a relative path', "bucket/file$signed", $no_url],
+        ['an absolute path', "/bucket/file$signed", $no_url],
+        ['no scheme', "//127.0.0.1:1/file$signed", $no_url],
+        ['another scheme', "ftp://127.0.0.1/file$signed", $no_url],
+        ['no host', "http:///no-host$signed", $no_url],
+        ['a port alone', "http://:1/file$signed", $no_url],
+        ['a Unix socket', "http+unix://%2Ftmp%2Fx.sock/file$signed", $no_url],
+    ) {
+        my ($name, $served, $says) = @$case;
+        $location = $served;
+        my ($dir, $path) = temp_path();
+        for my $call (
+            [download_url => sub { $db->download_url('bogon_ip_v1', 'csvgz') }],
+            [download_bytes => sub { $db->download_bytes('bogon_ip_v1', 'csvgz') }],
+            [download => sub { $db->download('bogon_ip_v1', 'csvgz', $path) }],
+        ) {
+            my ($method, $run) = @$call;
+            $origin->reset;
+            my $got = eval { $run->() };
+            my $error = $@;
+            ok(!defined $got, "$name, $method: the call fails");
+            is(ref $error && $error->kind, 'server_error', "$name, $method: as the server's failure");
+            is(ref $error && $error->status, 302, "$name, $method: with its status");
+            is("$error", $says, "$name, $method: naming the cause and not the link");
+            is($origin->count, 2, "$name, $method: the API is asked again once");
+        }
+        ok(!-e $path && !-e "$path.part", "$name: no file is left behind");
+    }
+};
+
+# The signature covers the link as written, so it is handed back, and fetched,
+# byte for byte: an escape decoded or written again names another object or is
+# refused.
+subtest 'a presigned link is handed back and fetched as it was served' => sub {
+    my $signed_path = '/presigned/a%2Fb%2Bc%26d.csv.gz';
+    my $query = 'X-Amz-Credential=AK%2F20261225%2Fauto%2Fs3&X-Amz-Signature=ab%2Bcd%26ef%2F';
+    my $link;
+    my $origin = InternetDataTest::Origin->new(sub {
+        my ($c) = @_;
+        if ($c->req->url->path->to_string eq '/api/v2/database/download') {
+            $c->res->headers->location($link);
+            return $c->rendered(302);
+        }
+        whole_database($c);
+    });
+    $link = $origin->url . "$signed_path?$query";
+    my $db = client_for($origin, retries => 0)->database;
+
+    is($db->download_url('bogon_ip_v1', 'csvgz'), $link, 'download_url hands back what was served');
+    $origin->reset;
+    is($db->download_bytes('bogon_ip_v1', 'csvgz'), $DATABASE, 'and the transfer fetches it');
+    my (undef, $storage) = $origin->requests;
+    is($storage->{path}, $signed_path, 'with the path as signed');
+    is($storage->{raw_query}, $query, 'and the query as signed');
+
+    $link = "HTTPS://s3.example.test$signed_path?$query";
+    is($db->download_url('bogon_ip_v1', 'csvgz'), $link, 'a link to storage elsewhere too, whatever its case');
+};
+
 subtest 'the promise forms transfer too' => sub {
     my $origin = origin_for(\&whole_database);
     my ($dir, $path) = temp_path();
