@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.6.1 are described by their release commits.
 
+## 2.4.5 - 2026-12-25
+
+### Fixes
+
+- Download: a redirect to no URL is a retried server_error ([`3a3576a`](https://github.com/internetdata/sdk-perl/commit/3a3576aeb892bcbb96f5b7e7a8ec5baf091d4acc))
+
 ## 2.4.4 - 2026-12-24
 
 ### Fixes
