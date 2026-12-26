@@ -53,11 +53,8 @@ my %KNOWN = map { $_ => 1 } 'ip', 'is_bogon', @FLAGS, @DETAILS, @OBJECTS, @VERDI
 sub from_wire {
     my ($class, $body) = @_;
     my %answer = (ip => $body->{ip});
-    # A served null stays undef, as a detail's does: read as 0 it would say the
-    # address is no hosting server, when nothing was said.
     for my $flag ('is_bogon', @FLAGS, @MARKERS) {
-        next unless exists $body->{$flag};
-        $answer{$flag} = defined $body->{$flag} ? ($body->{$flag} ? 1 : 0) : undef;
+        $answer{$flag} = $body->{$flag} ? 1 : 0 if exists $body->{$flag};
     }
     for my $detail (@DETAILS, @OBJECTS, @VERDICTS) {
         $answer{$detail} = $body->{$detail} if exists $body->{$detail};

@@ -23,8 +23,7 @@ sub from_wire {
     my ($class, $body) = @_;
     my %answer = (asn => $body->{asn});
     for my $marker (@MARKERS) {
-        next unless exists $body->{$marker};
-        $answer{$marker} = defined $body->{$marker} ? ($body->{$marker} ? 1 : 0) : undef;
+        $answer{$marker} = $body->{$marker} ? 1 : 0 if exists $body->{$marker};
     }
     for my $member (@MEMBERS) {
         $answer{$member} = $body->{$member} if exists $body->{$member};

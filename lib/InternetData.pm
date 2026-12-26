@@ -48,15 +48,17 @@ my %OPTIONS = map { $_ => 1 } qw(
 );
 
 # The shapes of the answers, from the pinned spec's schemas: a member it requires
-# and never sends as null is required, a nullable or optional one may be absent
-# or null, and every one present has the spec's type at every depth. A detail
-# requires no member, so `{}`, its answer under a false flag, is one. A `format: date`
-# member, a seen day among them, is `date`: RFC 3339's full-date on a day that exists.
-# A field's third element is 1 for a member that is required, and NOT_NULL for one an
-# answer may lack (a plan without it) but never serves as null, `company` and `abuse`
-# and `cap_reached` among them: a present object still requires its own members. A
-# `cap_reached` read as absent would let a capped answer pass for a whole one.
-use constant NOT_NULL => 2;
+# and never sends as null is required, any other may be absent, and every one
+# present has the spec's type at every depth. A detail requires no member, so `{}`,
+# its answer under a false flag, is one. A `format: date` member, a seen day among
+# them, is `date`: RFC 3339's full-date on a day that exists.
+# A field's third element is 1 for a member that is required, and NULLABLE for one
+# the spec lets be null. A shape marked NO_NULLS, an address's, an AS's or a
+# domain's answer, refuses a served null in any other member at any depth: read as
+# absent, or as false, it would say something the API never said. The other
+# shapes read a null in an optional member as an absent one.
+use constant NULLABLE => 2;
+use constant NO_NULLS => 1;
 
 my $CLASS_DETAIL = [fields => [
     (map { [$_ => ['string']] } qw(provider provider_name confidence)), [last_seen => ['date']],
@@ -87,11 +89,11 @@ my $BOT_DETAIL = [fields => [
     (map { [$_ => ['string']] } qw(identity verified_by confidence)),
     (map { [$_ => ['date']] } qw(first_seen last_seen)),
 ]];
-# The place the address's range serves. Its point is the one nullable pair in the spec: a null reads
-# undef, as a served null always does, and a string is still refused.
+# The place the address's range serves. Its point is the one nullable pair in an address's answer: a
+# null reads undef, and a string is still refused.
 my $PLACE_DETAIL = [fields => [
     (map { [$_ => ['string']] } qw(category name brand city region country iata confidence coord_precision)),
-    (map { [$_ => ['number']] } qw(latitude longitude)),
+    (map { [$_ => ['number'], NULLABLE] } qw(latitude longitude)),
 ]];
 my $SSH_DETAIL = [fields => [
     [port => ['integer']], (map { [$_ => ['string']] } qw(banner host_key_fp)),
@@ -131,7 +133,7 @@ my $LOCATION = [fields => [
 ]];
 my $ASN = [fields => [
     [asn => ['integer'], 1], (map { [$_ => ['string'], 1] } qw(name domain prefix country rpki_status)),
-    [type => ['string'], NOT_NULL],
+    [type => ['string']],
 ]];
 my $COMPANY = [fields => [
     (map { [$_ => ['string'], 1] } qw(name domain)), (map { [$_ => ['string']] } qw(type country)),
@@ -152,22 +154,22 @@ our $LOOKUP = [fields => [
     (map { [$_ => ['boolean'], 1] } qw(is_tor is_relay)),
     (map { [$_ => ['boolean']] } qw(is_resproxy is_dcproxy is_mobproxy is_pubproxy is_hosting is_cdn)),
     [is_anycast => ['boolean'], 1],
-    (map { [$_ => ['boolean'], NOT_NULL] } qw(
+    (map { [$_ => ['boolean']] } qw(
         is_bot is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver is_bittorrent is_ispproxy is_place
     )),
     [vpn => $CLASS_DETAIL], (map { [$_ => $CLASS_DETAIL, 1] } qw(tor relay)),
     (map { [$_ => $PROXY_DETAIL] } qw(resproxy dcproxy mobproxy)), [pubproxy => $PUBPROXY_DETAIL],
     (map { [$_ => $CLASS_DETAIL] } qw(hosting cdn)), [bot => $BOT_DETAIL], [carrier => $CARRIER_DETAIL],
-    [ispproxy => $ISPPROXY_DETAIL, NOT_NULL], [place => $PLACE_DETAIL, NOT_NULL],
+    [ispproxy => $ISPPROXY_DETAIL], [place => $PLACE_DETAIL],
     [satellite => $SATELLITE_DETAIL], [ssh => $SSH_DETAIL], [smtp => $SMTP_DETAIL],
     [web => [list => $WEB_SERVER]], [dns_resolver => $DNS_RESOLVER_DETAIL], [bittorrent => $BITTORRENT_DETAIL],
-    [location => $LOCATION, 1], [asn => $ASN, 1], [company => $COMPANY, NOT_NULL], [hostname => ['string'], 1],
-    [abuse => $ABUSE, NOT_NULL], [whois => $WHOIS], [rwhois => $RWHOIS],
+    [location => $LOCATION, 1], [asn => $ASN, 1], [company => $COMPANY], [hostname => ['string'], 1],
+    [abuse => $ABUSE], [whois => $WHOIS], [rwhois => $RWHOIS],
     [reverse_ip => $REVERSE],
     [hosted_domains => $REVERSE],
     [user_agent => [fields => [map { [$_ => ['string'], 1] } qw(agent kind verdict)]]],
-    [cap_reached => ['boolean'], NOT_NULL],
-]];
+    [cap_reached => ['boolean']],
+], NO_NULLS];
 my $AS_PREFIX = [fields => [
     [prefix => ['string'], 1], [peer_count => ['integer'], 1],
     [rpki_status => ['string'], 1], [first_seen => ['date'], 1], [country => ['string'], 1],
@@ -182,8 +184,8 @@ our $ASN_LOOKUP = [fields => [
     (map { (["num_$_" => ['integer']], [$_ => [list => ['integer']]]) } qw(upstreams peers downstreams)),
     [reverse_asn => $REVERSE],
     [hosted_domains => $REVERSE],
-    [cap_reached => ['boolean'], NOT_NULL],
-]];
+    [cap_reached => ['boolean']],
+], NO_NULLS];
 my $DNS_ADDRESS = [fields => [[ip => ['string'], 1], [last_seen => ['date'], 1]]];
 my $DOMAIN_DNS = [fields => [
     (map { [$_ => [list => $DNS_ADDRESS], 1] } qw(a aaaa)),
@@ -228,8 +230,8 @@ our $DOMAIN_LOOKUP = [fields => [
         (map { [$_ => ['date']] } qw(first_seen last_seen)),
     ]]],
     [web => $DOMAIN_WEB], (map { [$_ => $DOMAIN_REFERRERS] } qw(redirects backlinks)),
-    [cap_reached => ['boolean'], NOT_NULL],
-]];
+    [cap_reached => ['boolean']],
+], NO_NULLS];
 our $BATCH_ERROR = [fields => [[status => ['integer'], 1], [error => ['string'], 1]]];
 # Each entry is judged alone, by _lookup_chunk_p.
 our $BATCH = [fields => [[results => [map_of => ['any']], 1], [errors => [map_of => ['any']], 1]]];
@@ -917,8 +919,9 @@ sub _json_p {
 # decoded it into, as InternetData::Oauth does, since nothing else in Perl tells
 # `"7"` from `7`. No list entry or map value may be null, bar a batch entry.
 sub _nonconforming {
-    my ($shape, $value, $at) = @_;
-    my ($kind, $inner) = @$shape;
+    my ($shape, $value, $at, $no_nulls) = @_;
+    my ($kind, $inner, $marked) = @$shape;
+    $no_nulls ||= $marked;
     my $wrong = sub { 'the API answered ' . (@$at ? join('.', @$at) : 'the answer') . ' of the wrong type' };
     # A batch entry, a null one included, is judged by _lookup_chunk_p.
     return undef if $kind eq 'any';
@@ -947,7 +950,7 @@ sub _nonconforming {
     if ($kind eq 'list') {
         return $wrong->() unless ref $value eq 'ARRAY';
         for my $i (0 .. $#$value) {
-            my $w = _nonconforming($inner, $value->[$i], [@$at, $i]);
+            my $w = _nonconforming($inner, $value->[$i], [@$at, $i], $no_nulls);
             return $w if defined $w;
         }
         return undef;
@@ -955,20 +958,21 @@ sub _nonconforming {
     if ($kind eq 'map_of') {
         return $wrong->() unless ref $value eq 'HASH';
         for my $key (sort keys %$value) {
-            my $w = _nonconforming($inner, $value->{$key}, [@$at, $key]);
+            my $w = _nonconforming($inner, $value->{$key}, [@$at, $key], $no_nulls);
             return $w if defined $w;
         }
         return undef;
     }
     return $wrong->() unless ref $value eq 'HASH';
     for my $field (@$inner) {
-        my ($name, $member_shape, $required) = @$field;
+        my ($name, $member_shape, $mark) = @$field;
+        $mark //= 0;
         if (!defined $value->{$name}) {
             return 'the API answered with no ' . join('.', @$at, $name)
-                if $required && ($required != NOT_NULL || exists $value->{$name});
+                if $mark == 1 || ($no_nulls && $mark != NULLABLE && exists $value->{$name});
             next;
         }
-        my $w = _nonconforming($member_shape, $value->{$name}, [@$at, $name]);
+        my $w = _nonconforming($member_shape, $value->{$name}, [@$at, $name], $no_nulls);
         return $w if defined $w;
     }
     return undef;

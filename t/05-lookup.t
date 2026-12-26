@@ -456,27 +456,6 @@ subtest 'a domain answer carries the domains its IP ranges are listed under, and
     is(exists $plain->{ranges}[0]{domain} ? 1 : 0, 0, 'and has no key');
 };
 
-subtest 'presence is exists, not defined' => sub {
-    # An explicit null is a field the API DID serve, so the plan carries it and
-    # `has` must say so. Testing `defined` instead would report it as missing,
-    # and no other case separates the two because the API sends no nulls today.
-    my $origin = InternetDataTest::Origin->new(sub {
-        my ($c) = @_;
-        my $body = Mojo::JSON::encode_json(lookup_body(ip => '9.9.9.10'));
-        $body =~ s/\}\z/,"vpn":null,"is_hosting":null}/;
-        $c->res->headers->content_type('application/json');
-        $c->render(data => $body);
-    });
-    my $result = InternetData->new(base_url => $origin->url)->lookup('9.9.9.10');
-
-    is($result->has('vpn'), 1, 'a served null is still a served field');
-    ok(!defined $result->vpn, 'even though its value is undef');
-    is($result->has('hosting'), 0, 'an unserved field is still absent');
-    # A null flag read as 0 would say no hosting server, which nothing served said.
-    is($result->has('is_hosting'), 1, 'a served null is_hosting is a served field');
-    ok(!defined $result->is_hosting, 'and reads as undef, never 0');
-};
-
 subtest 'an IPv6 address reaches the API with its colons intact' => sub {
     my $origin = InternetDataTest::Origin->new(sub {
         shift->render(json => lookup_body(ip => '2606:4700:4700::1111'));
@@ -1012,7 +991,7 @@ subtest 'a member of the wrong type or a null is a retried server_error' => sub 
 
     # A detail requires no member, so `{}` under a false flag is an answer, and a
     # paid member may be absent from a shared object.
-    $body = { %$lookup, hosting => {}, cdn => { %class }, vpn => { provider => 'p' }, web => [], whois => undef };
+    $body = { %$lookup, hosting => {}, cdn => { %class }, vpn => { provider => 'p' }, web => [] };
     my $read = eval { $client->lookup('9.9.9.9') };
     is($read && $read->cdn->{provider_name}, 'P', 'an empty detail and a whole one read');
     is_deeply($read && $read->vpn, { provider => 'p' }, 'and so does one short of members, as served');
