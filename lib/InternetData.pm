@@ -336,15 +336,17 @@ sub lookup {
 
 sub lookup_p {
     my ($self, $ip, %options) = @_;
-    Carp::croak('lookup: expected an IP address') if !defined $ip || !_is_text($ip) || !length $ip;
+    Carp::croak('lookup: expected an IP address') if !defined $ip || !_is_text($ip);
     $self->_check_options('lookup', \%options, 'retries', 'timeout', 'user_agent');
     my $agent = _agent('lookup', $options{user_agent});
     $ip = InternetData::Bogon::wire("$ip");
-    # This API answers an AS or a domain at the same path, as an answer this call
-    # cannot read, so one sent here would come back as three retried server_errors.
+    # This API answers an AS, a domain or the caller's own address at the same path,
+    # so other text is another call: a domain sent here would come back as three
+    # retried server_errors. The message leaves the text out, since a visitor may
+    # have written it.
     return Mojo::Promise->reject(InternetData::Error->new(
         kind => 'bad_request',
-        message => "'$ip' is not an IP address: look up an AS with lookup_asn, and a domain with lookup_domain",
+        message => 'not an IP address: look up an AS with lookup_asn, and a domain with lookup_domain',
     )) unless InternetData::Bogon::is_ip($ip);
 
     # A bogon is never sent, so it carries no user_agent.
@@ -1241,10 +1243,12 @@ turns it off. A bogon never raises either.
     }
 
 C<$ip> is an IPv4 or IPv6 address, as a string or an object that prints as one.
-C<undef>, an empty string or any other reference croaks, and so does such a
-reference in C<lookup_batch>'s list. Any other text that is no address is refused
-before it is sent, as a C<bad_request> naming C<lookup_asn> and
-C<lookup_domain>.
+C<undef> or any other reference croaks, and so does such a reference in
+C<lookup_batch>'s list. Text that is no IPv4 or IPv6 address, the empty string
+included, dies with a C<bad_request> L<InternetData::Error> that has no status,
+and nothing is sent. The message names C<lookup_asn> and C<lookup_domain> and
+never holds the text, which a visitor may have written. A zone, as in
+C<fe80::1%eth0>, is taken on an IPv6 address.
 
 C<user_agent> is the C<User-Agent> header of the request you are deciding on:
 

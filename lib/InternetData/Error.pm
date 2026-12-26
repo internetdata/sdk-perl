@@ -239,7 +239,8 @@ and C<LICENSE_EXPIRED> are both C<403>.
 
 =head2 status
 
-The HTTP status, or C<undef> for a transport failure.
+The HTTP status, or C<undef> where there is no answer to have one: a transport
+failure, and a lookup of text that is no IP address, which is never sent.
 
 =head2 retry_after
 

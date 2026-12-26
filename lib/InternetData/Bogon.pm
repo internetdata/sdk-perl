@@ -34,13 +34,17 @@ sub is_bogon {
     return 0;
 }
 
-# Whether a string is an IPv4 or IPv6 address, as inet_pton reads one, an IPv6
-# zone aside.
+# A dotted quad with no leading zeros, which some systems' inet_pton takes.
+my $OCTET = qr/(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/;
+my $IPV4 = qr/\A$OCTET(?:\.$OCTET){3}\z/;
+
+# Whether text reads as an IPv4 or IPv6 address, a zone on an IPv6 one aside.
 sub is_ip {
     my ($ip) = @_;
     return 0 unless defined $ip && length $ip && index($ip, "\0") < 0;
     $ip = _unzoned($ip);
-    return defined _pton(index($ip, ':') >= 0 ? AF_INET6 : AF_INET, $ip) ? 1 : 0;
+    return $ip =~ $IPV4 ? 1 : 0 if index($ip, ':') < 0;
+    return defined _pton(AF_INET6, $ip) ? 1 : 0;
 }
 
 # The IPv4 address an IPv4-mapped IPv6 address (::ffff:a.b.c.d, in any spelling)

@@ -135,8 +135,8 @@ subtest 'a lookup refuses what is not an IP address, before sending it' => sub {
         ok(ref $error && $error->isa('InternetData::Error'), "'$target' is refused") or next;
         is($error->kind, 'bad_request', "'$target': as a bad_request");
         is($error->retryable, 0, "'$target': not retried");
-        is($error->message, "'$target' is not an IP address: look up an AS with lookup_asn, and a domain with lookup_domain",
-            "'$target': naming the calls that take one");
+        is($error->message, 'not an IP address: look up an AS with lookup_asn, and a domain with lookup_domain',
+            "'$target': naming the calls that take one, and not the text");
         my ($rejected, $died);
         my $promise = eval { $client->lookup_p($target) } or $died = 1;
         $promise->catch(sub { $rejected = shift })->wait if $promise;
@@ -151,9 +151,9 @@ subtest 'a lookup refuses what is not an IP address, before sending it' => sub {
 subtest 'a lookup refuses arguments it cannot use, before any request' => sub {
     my $origin = InternetDataTest::Origin->new(sub { shift->render(json => {}) });
     my $client = InternetData->new(base_url => $origin->url);
+    eval { $client->lookup(undef) };
+    like($@, qr/lookup: expected an IP address/, 'lookup needs an address');
     for my $empty (undef, '') {
-        eval { $client->lookup($empty) };
-        like($@, qr/lookup: expected an IP address/, 'lookup needs an address');
         eval { $client->lookup_asn($empty) };
         like($@, qr/lookup_asn: expected an AS number/, 'lookup_asn needs an AS number');
         eval { $client->lookup_domain($empty) };
