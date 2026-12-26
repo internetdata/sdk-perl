@@ -188,10 +188,13 @@ day it was listed (C<first_seen>, C<last_seen>) and how sure we are
 served); it carries no hit counts, and is empty when C<is_ispproxy> is false.
 C<is_place> says the address's range serves a place, such as an airport, a hotel or
 a campus, on a paid plan that includes it, and C<place> names it (C<category>,
-C<name>, C<brand>, C<city>, C<country>, C<iata> and C<confidence>, and the
-place's own C<latitude> and C<longitude> on a paid plan that includes them). A
-point the API does not know is C<undef>, never C<0>; C<place> is empty when
-C<is_place> is false.
+C<name>, C<brand>, C<city>, C<region>, C<country>, C<iata> and C<confidence>,
+and its C<latitude> and C<longitude> on a paid plan that includes them).
+C<coord_precision> says what that point is: C<place>, the place itself;
+C<address>, its street address; C<postal_code> or C<city>, the center of either;
+empty for a place that moves. The coordinates of a place with no point, such as
+one that moves, are C<undef>, never C<0>. C<place> is empty when C<is_place> is
+false.
 
 =head2 location, asn, hostname
 

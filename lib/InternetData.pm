@@ -90,7 +90,7 @@ my $BOT_DETAIL = [fields => [
 # The place the address's range serves. Its point is the one nullable pair in the spec: a null reads
 # undef, as a served null always does, and a string is still refused.
 my $PLACE_DETAIL = [fields => [
-    (map { [$_ => ['string']] } qw(category name brand city country iata confidence)),
+    (map { [$_ => ['string']] } qw(category name brand city region country iata confidence coord_precision)),
     (map { [$_ => ['number']] } qw(latitude longitude)),
 ]];
 my $SSH_DETAIL = [fields => [

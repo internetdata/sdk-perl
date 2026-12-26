@@ -355,6 +355,17 @@ subtest 'a place reads as served, and its point is undef when the API sends null
     is_deeply([$numbers->fields], [qw(is_bogon is_tor is_relay is_anycast is_place tor relay place location asn hostname)],
         'fields lists both, in wire order');
 
+    my %precise = (region => 'England', coord_precision => 'place');
+    $body = { %{ lookup_body() }, is_place => \1, place => { %named, %point, %precise } };
+    my $region = eval { $client->lookup('9.9.9.9') };
+    is_deeply([map { $region && $region->place->{$_} } qw(region coord_precision)], ['England', 'place'],
+        'a place says its region, and what its point is');
+    for my $member (sort keys %precise) {
+        $body = { %{ lookup_body() }, is_place => \1, place => { %named, $member => 7 } };
+        my $error = eval { $client->lookup('9.9.9.9'); 1 } ? undef : $@;
+        is(err($error, 'message'), "the API answered place.$member of the wrong type", "$member is text");
+    }
+
     $body = { %{ lookup_body() }, is_place => \1, place => { %named, latitude => 51.4775 } };
     my $half = eval { $client->lookup('9.9.9.9') };
     ok($half && !exists $half->place->{longitude}, 'a point member left out stays out');
