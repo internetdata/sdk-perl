@@ -586,6 +586,13 @@ sub lookup_batch_p {
             $answers{$ip} = InternetData::Bogon::bogon_result($ip);
             next;
         }
+        # Text that is no address is still sent, for the API's error under it, but
+        # never touches the cache or the flights: `8.8.8.8\0curl` is the key of
+        # 8.8.8.8 asked with the agent `curl`.
+        if (!InternetData::Bogon::is_ip($ip)) {
+            push @pending, $ip;
+            next;
+        }
         my $key = _key($ip, $agents{$ip});
         my $hit = $self->{cache} ? $self->{cache}->get($key) : undef;
         if ($hit) {
@@ -602,7 +609,8 @@ sub lookup_batch_p {
     }
     # Boarded before any chunk is built, so a lookup of one of these arriving
     # meanwhile waits for this batch's answer.
-    my %boarded = map { ($_ => $self->_board(_key($_, $agents{$_}))) } @pending;
+    my %boarded = map { ($_ => $self->_board(_key($_, $agents{$_}))) }
+        grep { InternetData::Bogon::is_ip($_) } @pending;
     my @queue;
     push @queue, [splice @pending, 0, BATCH_MAX] while @pending;
 
@@ -693,7 +701,8 @@ sub _lookup_chunk_p {
             for my $ip (@$chunk) {
                 if (defined $results->{$ip} && !defined _nonconforming($LOOKUP, $results->{$ip}, [])) {
                     my $result = InternetData::Result->from_wire($results->{$ip});
-                    $self->{cache}->set(_key($ip, $agents->{$ip}), $result) if $self->{cache};
+                    $self->{cache}->set(_key($ip, $agents->{$ip}), $result)
+                        if $self->{cache} && InternetData::Bogon::is_ip($ip);
                     $answers{$ip} = $result;
                 }
                 elsif (defined $errors->{$ip} && !defined _nonconforming($BATCH_ERROR, $errors->{$ip}, [])) {
