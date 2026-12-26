@@ -292,6 +292,9 @@ sub new {
     my $base_url = _base_url($args{base_url});
     Carp::croak('InternetData->new: base_url must be an http or https URL')
         unless _is_web_url($base_url) || (_is_path($base_url) && $ua->server->app);
+    # Every call of such a URL fails, and the sign-in link would carry the password.
+    Carp::croak('InternetData->new: base_url holds a login that cannot be read; percent-encode its @ / ? and #')
+        if _is_misread_login($base_url);
 
     my $self = bless {
         # Kept out of a dump's sight (see InternetData::Hidden). The flights are the
@@ -1135,6 +1138,15 @@ sub _is_web_url {
     return length($url->host // '') || defined $url->port ? 1 : 0;
 }
 
+# Whether a login holds a `@`, `/`, `?` or `#` written as itself, which ends the
+# host early: what is left to name it holds a `@` or the `:` of the password, and
+# no such host can be reached. A bracketed IPv6 address has its colons.
+sub _is_misread_login {
+    my ($base) = @_;
+    return 0 unless index($base, '@') >= 0 && $base =~ m{\Ahttps?://}i;
+    return (Mojo::URL->new($base)->host // '') =~ /\A[^\[]*[\@:]/ ? 1 : 0;
+}
+
 # Whether a base URL is a path, the empty one that `/` trims to included, which
 # only an application inside the user agent serves.
 sub _is_path {
@@ -1233,6 +1245,11 @@ calls both answer. L</oauth> signs in at the apex, C<https://internetdata.io>.
 It is an C<http>, C<https> or C<http+unix> URL, and anything else croaks here, a
 host name without its scheme included. A path, C</> included, is taken only where
 an application serves it: C<ua>'s own, or a L<Mojolicious::Lite> one.
+
+A user and password in it are sent as Basic authentication where no API key is,
+and are left out of L<InternetData::Oauth/authorization_url($client_id, $redirect_uri, $code_challenge, %options)>
+and of a dump of the client. Percent-encode a C<@>, C</>, C<?> or C<#> in them:
+one written as itself croaks here.
 
 =item cache_size
 
