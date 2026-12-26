@@ -294,8 +294,12 @@ sub new {
         unless _is_web_url($base_url) || (_is_path($base_url) && $ua->server->app);
 
     my $self = bless {
-        api_key => $api_key,
-        base_url => $base_url,
+        # Kept out of a dump's sight (see InternetData::Hidden). The flights are the
+        # addresses with a request under way, each a promise its waiters take the
+        # answer from (see _board).
+        hidden => InternetData::Hidden->new({
+            api_key => $api_key, base_url => $base_url, ua => $ua, flights => {},
+        }),
         concurrency => 0 + $concurrency,
         retries => 0 + $retries,
         # Held as a number: Mojo tests the bound for truth before arming it, and a
@@ -303,19 +307,15 @@ sub new {
         # rather than no bound.
         timeout => 0 + $timeout,
         cache => $cache_size > 0 ? InternetData::Cache->new(max => 0 + $cache_size, ttl => 0 + $cache_ttl) : undef,
-        # The addresses with a request in flight, each a promise its waiters
-        # take the answer from (see _board).
-        flights => {},
-        ua => $ua,
     }, $class;
 
     # Mojo::UserAgent does not follow redirects by default, but MOJO_MAX_REDIRECTS
     # in the environment turns that on for every agent in the process. Setting it
     # here is what stops a download's 302 being chased into a multi-gigabyte
     # transfer, on a machine whose environment we do not own.
-    $self->{ua}->max_redirects(0);
-    $self->{ua}->request_timeout($self->{timeout});
-    $self->{ua}->transactor->name("internetdata-perl/$VERSION");
+    $ua->max_redirects(0);
+    $ua->request_timeout($self->{timeout});
+    $ua->transactor->name("internetdata-perl/$VERSION");
     return $self;
 }
 
@@ -363,7 +363,8 @@ sub lookup_p {
         return _answer_p($hit) if $hit;
         # A miss for an address already in flight, for a lookup or a batch,
         # takes that request's answer rather than sending its own.
-        return $self->{flights}{$key}->then(\&_answer_p) if $self->{flights}{$key};
+        my $flying = $self->_hidden->{flights}{$key};
+        return $flying->then(\&_answer_p) if $flying;
     }
 
     my $flight = $self->_board($key);
@@ -426,15 +427,15 @@ sub _board {
     my $flight = Mojo::Promise->new;
     # Handled even when no waiter joined, so a failure is not warned about.
     $flight->catch(sub { });
-    return $self->{flights}{$key} = $flight;
+    return $self->_hidden->{flights}{$key} = $flight;
 }
 
 # Takes an address off the board and settles its flight for every waiter.
 sub _land {
     my ($self, $key, $flight, $ok, $value) = @_;
     return unless $flight;
-    delete $self->{flights}{$key}
-        if $self->{flights}{$key} && $self->{flights}{$key} == $flight;
+    my $flights = $self->_hidden->{flights};
+    delete $flights->{$key} if $flights->{$key} && $flights->{$key} == $flight;
     return $ok ? $flight->resolve($value) : $flight->reject($value);
 }
 
@@ -603,8 +604,8 @@ sub lookup_batch_p {
         }
         # Already in flight with the same agent, for a lookup or another batch:
         # this batch takes that request's answer rather than sending it again.
-        if ($self->{cache} && $self->{flights}{$key}) {
-            $joined{$ip} = $self->{flights}{$key};
+        if ($self->{cache} && $self->_hidden->{flights}{$key}) {
+            $joined{$ip} = $self->_hidden->{flights}{$key};
             next;
         }
         push @pending, $ip;
@@ -747,7 +748,7 @@ sub _stream_p {
     # would hand it to a host with no business holding it. Object storage answers
     # 400 to a presigned GET that also carries an Authorization header, so this
     # is not merely a leak - it breaks the download too.
-    my $tx = $self->{ua}->build_tx(GET => $url);
+    my $tx = $self->_hidden->{ua}->build_tx(GET => $url);
 
     # Mojo asks for gzip on every request it builds. A published file is already
     # compressed, so the only thing that would buy is a Content-Length counting
@@ -847,7 +848,7 @@ sub _short_transfer {
 # another attempt.
 sub _start_p {
     my ($self, $tx, $timeout) = @_;
-    my $ua = $self->{ua};
+    my $ua = $self->_hidden->{ua};
     my $bound = $ua->request_timeout;
     # A number, for the reason new gives: a per-call '0.0' is otherwise a timer
     # that fires at once.
@@ -1007,14 +1008,14 @@ sub _is_day {
 
 sub _get_p {
     my ($self, $url, $timeout) = @_;
-    return $self->_bounded_p($self->{ua}->build_tx(GET => $url => $self->_headers), $timeout);
+    return $self->_bounded_p($self->_hidden->{ua}->build_tx(GET => $url => $self->_headers), $timeout);
 }
 
 # The one request with a body: the batch. Mojo encodes the JSON and sets the
 # content type.
 sub _post_p {
     my ($self, $url, $body, $timeout) = @_;
-    my $tx = $self->{ua}->build_tx(POST => $url => $self->_headers => json => $body);
+    my $tx = $self->_hidden->{ua}->build_tx(POST => $url => $self->_headers => json => $body);
     return $self->_bounded_p($tx, $timeout);
 }
 
@@ -1041,8 +1042,14 @@ sub _bounded_p {
     });
 }
 
+sub _hidden {
+    my ($self) = @_;
+    return $self->{hidden}->value;
+}
+
 sub _headers {
     my ($self) = @_;
+    my $api_key = $self->_hidden->{api_key};
     my %headers = (Accept => 'application/json');
     # One scheme. The v1 endpoints on this same host take `?apikey=` with a
     # different key vocabulary, so sending a v2 key that way would make it look
@@ -1050,13 +1057,13 @@ sub _headers {
     # logs. A blank key is none at all (see new): that is what an unset
     # `${{ secrets.X }}` interpolates to, and `Bearer ` is a worse answer than no
     # header.
-    $headers{Authorization} = "Bearer $self->{api_key}" if defined $self->{api_key};
+    $headers{Authorization} = "Bearer $api_key" if defined $api_key;
     return \%headers;
 }
 
 sub _url {
     my ($self, $path, %query) = @_;
-    my $url = Mojo::URL->new($self->{base_url} . $path);
+    my $url = Mojo::URL->new($self->_hidden->{base_url} . $path);
     $url->query(%query) if %query;
     return $url;
 }
@@ -1133,6 +1140,42 @@ sub _is_web_url {
 sub _is_path {
     my ($url) = @_;
     return $url =~ m{\A(?:/(?!/)|\z)} ? 1 : 0;
+}
+
+# What a dump of the client must not show: the API key, the base URL with any
+# login in it, and the user agent, whose connections hold each request under way
+# with its Authorization header. They are held in a closure, which Data::Dumper
+# writes as `sub { "DUMMY" }`, or as its source with Deparse on, and never as its
+# value. Threads and Clone copy a closure as it is; Storable, which cannot, takes
+# what it holds and closes over it again.
+package    # not for CPAN's index
+    InternetData::Hidden {
+
+    sub new {
+        my ($class, $value) = @_;
+        return bless { read => _close_over($value) }, $class;
+    }
+
+    sub _close_over {
+        my ($value) = @_;
+        return sub { $value };
+    }
+
+    sub value {
+        my ($self) = @_;
+        return $self->{read}->();
+    }
+
+    sub STORABLE_freeze {
+        my ($self) = @_;
+        return ('', [$self->value]);
+    }
+
+    sub STORABLE_thaw {
+        my ($self, undef, undef, $held) = @_;
+        $self->{read} = _close_over($held->[0]);
+        return;
+    }
 }
 
 1;

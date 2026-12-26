@@ -293,7 +293,7 @@ sub _location {
         kind => 'server_error', status => $res->code,
         message => 'the API redirected to a Location that is not an http or https URL',
     ) unless ($url->protocol =~ /\Ahttps?\z/ && length($url->host // ''))
-        || (InternetData::_is_path($client->{base_url}) && InternetData::_is_path($location));
+        || (InternetData::_is_path($client->_hidden->{base_url}) && InternetData::_is_path($location));
     return $location;
 }
 
