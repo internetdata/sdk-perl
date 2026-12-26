@@ -1139,11 +1139,15 @@ sub _is_web_url {
 }
 
 # Whether a login holds a `@`, `/`, `?` or `#` written as itself, which ends the
-# host early: what is left to name it holds a `@` or the `:` of the password, and
-# no such host can be reached. A bracketed IPv6 address has its colons.
+# host early. What is left to name the host then holds a `@` or the `:` of the
+# password, a bracketed IPv6 address having its colons; or the `@` is left in a
+# query or a fragment, which every path the client appends would fall into. A
+# password of digits before a `/` reads as a port, and cannot be told from a path
+# holding a `@`, which works.
 sub _is_misread_login {
     my ($base) = @_;
     return 0 unless index($base, '@') >= 0 && $base =~ m{\Ahttps?://}i;
+    return 1 if $base =~ /[?#].*\@/s;
     return (Mojo::URL->new($base)->host // '') =~ /\A[^\[]*[\@:]/ ? 1 : 0;
 }
 
@@ -1248,8 +1252,10 @@ an application serves it: C<ua>'s own, or a L<Mojolicious::Lite> one.
 
 A user and password in it are sent as Basic authentication where no API key is,
 and are left out of L<InternetData::Oauth/authorization_url($client_id, $redirect_uri, $code_challenge, %options)>
-and of a dump of the client. Percent-encode a C<@>, C</>, C<?> or C<#> in them:
-one written as itself croaks here.
+and of a dump of the client. Percent-encode a C<@>, C</>, C<?> or C<#> in them.
+Written as itself it ends the host early, and C<new> croaks on what is left,
+except where the digits before a C</> read as a port, or a login with no colon as
+the host: such a URL cannot be told from one whose path holds a C<@>.
 
 =item cache_size
 
