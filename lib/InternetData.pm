@@ -1295,7 +1295,9 @@ C<Retry-After> longer than about 24.8 days is waited out on that backoff instead
 Per-request timeout in seconds. Defaults to 30, and is overridable per call. It
 bounds each attempt, so a retried call can take longer in total, and it is
 lifted for a file transfer, which is not a request whose duration a caller can
-predict.
+predict. Mojolicious 9.56 arms it again for a transfer through an HTTPS proxy, so
+give a client that downloads through one a timeout long enough for the file, or
+0.
 
 =item ua
 
