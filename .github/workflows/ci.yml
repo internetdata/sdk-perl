@@ -21,7 +21,7 @@ jobs:
         # having installed nothing, and Makefile.PL only WARNS about the
         # missing prereq, so the build proceeds and dies three steps later on
         # `Can't locate Mojo/IOLoop.pm`. A declared floor is not a tested one.
-        perl: ['5.22', '5.26', '5.32', '5.36', '5.40', '5.42']
+        perl: ['5.22', '5.26', '5.32', '5.36', '5.40', '5.42', '5.44']
     name: perl ${{ matrix.perl }}
     steps:
       - uses: actions/checkout@v7
