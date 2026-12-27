@@ -1148,13 +1148,16 @@ sub _is_web_url {
 # the host early. What is left to name the host then holds a `@` or the `:` of the
 # password, a bracketed IPv6 address having its colons; or the `@` is left in a
 # query or a fragment, which every path the client appends would fall into. A
-# backslash before the `@` can leave a host that reads as one, the login's own
-# first part, so it is looked for by itself. A password of digits before a `/`
-# reads as a port, and cannot be told from a path holding a `@`, which works.
+# backslash can leave a host that reads as one, the login's own first part, so a
+# `@` anywhere after one there is looked for by itself, in a socket URL too. A
+# password of digits before a `/` reads as a port, and cannot be told from a path
+# holding a `@`, which works.
 sub _is_misread_login {
     my ($base) = @_;
-    return 0 unless index($base, '@') >= 0 && $base =~ m{\Ahttps?://}i;
-    return 1 if $base =~ /[?#].*\@/s || $base =~ m{\A[a-z]+://[^/?#]*\\[^/?#]*\@}i;
+    return 0 unless index($base, '@') >= 0;
+    return 1 if $base =~ m{\A[a-z+]+://[^/?#]*\\.*\@}is;
+    return 0 unless $base =~ m{\Ahttps?://}i;
+    return 1 if $base =~ /[?#].*\@/s;
     return (Mojo::URL->new($base)->host // '') =~ /\A[^\[]*[\@:]/ ? 1 : 0;
 }
 
