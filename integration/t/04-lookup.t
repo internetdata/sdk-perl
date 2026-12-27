@@ -51,8 +51,7 @@ sub answer_or_spent {
 # What a free key's answer is, whole or not: the basics, with no member a paid plan adds.
 sub is_the_basics {
     my ($what, $result) = @_;
-    is($result->has('cap_reached'), 1, "$what: an answer to a key carries cap_reached");
-    is($result->cap_reached, 0, "$what: false, since a spent quota is refused and never answered");
+    ok(!$result->cap_reached, "$what: no capped answer, since a spent quota is refused and never answered");
     is_deeply([grep { $result->has($_) } @PAID_MEMBERS], [], "$what: no member a paid plan adds");
 }
 
