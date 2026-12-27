@@ -52,11 +52,12 @@ my %OPTIONS = map { $_ => 1 } qw(
 # present has the spec's type at every depth. A detail requires no member, so `{}`,
 # its answer under a false flag, is one. A `format: date` member, a seen day among
 # them, is `date`: RFC 3339's full-date on a day that exists.
-# A field's third element is 1 for a member that is required, and NULLABLE for one
-# the spec lets be null. A shape marked NO_NULLS, an address's, an AS's or a
-# domain's answer, refuses a served null in any other member at any depth: read as
-# absent, or as false, it would say something the API never said. The other
-# shapes read a null in an optional member as an absent one.
+# A field's third element is 1 for a member that is required, NULLABLE for one the
+# spec lets be null, and InternetData::Database::SENT for one that is both. A shape
+# marked NO_NULLS, an address's, an AS's or a domain's answer, refuses a served
+# null in any other member at any depth: read as absent, or as false, it would say
+# something the API never said. The other shapes read a null in an optional member
+# as an absent one.
 use constant NULLABLE => 2;
 use constant NO_NULLS => 1;
 
@@ -238,11 +239,13 @@ our $BATCH = [fields => [[results => [map_of => ['any']], 1], [errors => [map_of
 our $ENTITLEMENT = [fields => [
     [org_id => ['string'], 1],
     [apikey => [fields => [
-        [id => ['string'], 1], [expires => ['date-time']], [allowed_cidrs => [list => ['string']], 1],
+        [id => ['string'], 1], [expires => ['date-time'], InternetData::Database::SENT],
+        [allowed_cidrs => [list => ['string']], 1],
     ]], 1],
     [plan => [fields => [[key => ['string'], 1], [name => ['string'], 1], [tier => ['string'], 1]]], 1],
     [usage => [fields => [
-        [requests => ['integer'], 1], [quota => ['integer'], 1], [hard_limit => ['integer']],
+        [requests => ['integer'], 1], [quota => ['integer'], 1],
+        [hard_limit => ['integer'], InternetData::Database::SENT],
         [window_start => ['date-time'], 1], [window_end => ['date-time'], 1],
     ]], 1],
 ]];
@@ -972,8 +975,10 @@ sub _nonconforming {
         my ($name, $member_shape, $mark) = @$field;
         $mark //= 0;
         if (!defined $value->{$name}) {
+            my $there = exists $value->{$name};
             return 'the API answered with no ' . join('.', @$at, $name)
-                if $mark == 1 || ($no_nulls && $mark != NULLABLE && exists $value->{$name});
+                if $mark == 1
+                || ($mark == InternetData::Database::SENT ? !$there : $no_nulls && $mark != NULLABLE && $there);
             next;
         }
         my $w = _nonconforming($member_shape, $value->{$name}, [@$at, $name], $no_nulls);
