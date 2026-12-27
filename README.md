@@ -77,7 +77,7 @@ print $domain->has_mx;          # 1 or 0
 
 The AS number is sent as given, so `9009` and `'AS9009'` both work. Neither call is cached or batched, and `lookup_asn_p` and `lookup_domain_p` are the non-blocking forms. They return an `InternetData::AsnResult` and an `InternetData::DomainResult`, which read like a lookup's result. `lookup` takes an address alone, and refuses anything else as a `bad_request` before sending it.
 
-On a paid plan that includes them, an AS's answer carries `reverse_asn` and a domain's carries `reverse_ip`, `reverse_ns`, `reverse_mx` and `company`, each a plain hash reference. `hosted_domains` is deprecated for `reverse_ip` on an address and `reverse_asn` on an AS, and `cohosted_domains` for `reverse_ip` on a domain: each is served as the same object and stays until the next major release.
+On a paid plan that includes them, an AS's answer carries `reverse_asn` and a domain's carries `reverse_ip`, `reverse_ns`, `reverse_mx` and `company`, each a plain hash reference.
 
 ### Your own address
 
@@ -366,14 +366,13 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-A free key's answers are the basics, which leave out `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags (`is_ispproxy` among them) and `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver`, `is_bittorrent` and `is_place`, the detail behind them (`bot` says whose bot uses the address, `place` which place the address's range serves), `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location->{city}`. Every answer carries `cap_reached`, which is always false and stays for the clients that read it; a true one is raised as `quota_exceeded`, so you read it only from that error's `result`. `user_agent` is there only when the lookup sent one, on a paid plan that includes it. A field your plan does not include is absent, which never means "we checked and found nothing". Perl makes that easy to miss, since `undef` and `0` are both false.
+A free key's answers are the basics, which leave out `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags (`is_ispproxy` among them) and `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver`, `is_bittorrent` and `is_place`, the detail behind them (`bot` says whose bot uses the address, `place` which place the address's range serves), `company` and `abuse`, and the paid members inside `location` and `asn`, such as `location->{city}`. `user_agent` is there only when the lookup sent one, on a paid plan that includes it. A field your plan does not include is absent, which never means "we checked and found nothing". Perl makes that easy to miss, since `undef` and `0` are both false.
 
 ```perl
 if ($result->is_hosting // 0) { ... }          # absent counts as false
 if ($result->has('is_hosting')) { ... }        # is this field in my plan? Not on a free key
 if ($result->has('company')) { ... }           # company and abuse are absent on a free key
 if (exists $result->location->{city}) { ... }  # and a member inside an object
-if ($result->has('cap_reached')) { ... }       # every answer carries it, 0 here: a 1 raised
 ```
 
 ## Other Libraries
