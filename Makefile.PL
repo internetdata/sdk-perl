@@ -19,8 +19,11 @@ WriteMakefile(
         # calls; the floor still moves past them, as cpanm keeps any installed
         # copy that satisfies it. 9.55 counts a gzipped answer's inflated bytes
         # against max_response_size, where 9.54 counted the compressed ones, so
-        # it is what bounds a JSON answer.
-        'Mojolicious' => '9.55',
+        # it is what bounds a JSON answer. 9.56 is a security release: it checks
+        # that bound before a small compressed answer has cost the memory, decodes
+        # a long JSON string without hundreds of times its size, and keeps a
+        # proxy's credentials from the server.
+        'Mojolicious' => '9.56',
         # Mojolicious makes TLS optional; the default base URL is HTTPS, so we do not.
         'IO::Socket::SSL' => '2.009',
         # The PKCE verifier's random bytes, which core perl has no secure source
