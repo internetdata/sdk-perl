@@ -6,6 +6,7 @@ use warnings;
 use Carp ();
 use Exporter 'import';
 use Mojo::IOLoop;
+use Mojo::JSON ();
 use Mojo::Promise;
 use Mojo::URL;
 use Mojo::UserAgent;
@@ -30,6 +31,12 @@ use constant DEFAULT_BASE_URL => 'https://api.internetdata.io';
 # The most addresses POST /batch takes in one call; a larger batch is sent in
 # chunks of this size.
 use constant BATCH_MAX => 1000;
+
+# The longest body POST /batch reads: a longer one is refused whole, with a 413.
+use constant BATCH_MAX_BYTES => 512 * 1024;
+
+# A batch's body before any address is in it.
+use constant BATCH_ENVELOPE => '{"ips":[],"user_agents":{}}';
 
 # The most bytes of a JSON answer the client reads, inflated bytes included: the
 # largest the API serves is about 5 MB (an AS announcing 23,000 prefixes), and a
@@ -575,8 +582,8 @@ sub lookup_batch_p {
     my $retries = defined $options{retries} ? $options{retries} : $self->{retries};
 
     # Bogons are answered locally and cached answers are reused; everything else
-    # goes to the batch endpoint in chunks of up to 1000 addresses, with at most
-    # `limit` chunks in flight. An IPv4-mapped address is sent as the address it
+    # goes to the batch endpoint in chunks of up to 1000 addresses and 512 KB of
+    # body, with at most `limit` chunks in flight. An IPv4-mapped address is sent as the address it
     # carries, and any other IPv6 address in its canonical text, once however many
     # of its spellings were asked, and answered under each one asked.
     my @asked = grep { defined && length } @$ips;
@@ -624,8 +631,7 @@ sub lookup_batch_p {
     # meanwhile waits for this batch's answer.
     my %boarded = map { ($_ => $self->_board(_key($_, $agents{$_}))) }
         grep { InternetData::Bogon::is_ip($_) } @pending;
-    my @queue;
-    push @queue, [splice @pending, 0, BATCH_MAX] while @pending;
+    my @queue = _batch_chunks(\@pending, \%agents);
 
     my $batch = {
         queue => \@queue, answers => \%answers, active => 0, limit => $limit,
@@ -650,6 +656,39 @@ sub lookup_batch_p {
             ($_ => _capped($answer) || $answer);
         } @asked };
     });
+}
+
+# The requests a batch is sent in, each of at most BATCH_MAX addresses and a body
+# the API reads, so over-long lines never take the others down with them. One too
+# long on its own is sent alone, and the API's 413 is its error. Measured entry by
+# entry, since many enormous lines together are more than need be held at once.
+sub _batch_chunks {
+    my ($ips, $agents) = @_;
+    my (@chunks, @chunk);
+    my $bytes = length BATCH_ENVELOPE;
+    for my $ip (@$ips) {
+        my $agent = $agents->{$ip};
+        # Its text and a comma in `ips`, and the text again beside its agent in `user_agents`.
+        my $text = _json_size($ip);
+        my $entry = $text + 1 + (defined $agent ? $text + _json_size($agent) + 2 : 0);
+        if (@chunk == BATCH_MAX || (@chunk && $bytes + $entry > BATCH_MAX_BYTES)) {
+            push @chunks, [splice @chunk];
+            $bytes = length BATCH_ENVELOPE;
+        }
+        push @chunk, $ip;
+        $bytes += $entry;
+    }
+    push @chunks, \@chunk if @chunk;
+    return @chunks;
+}
+
+# The bytes a string takes in a request's body, by the encoder that writes it. One
+# longer than any body is not encoded, and one the encoder dies on is counted at
+# its longest: sizing a batch must not fail it.
+sub _json_size {
+    my ($text) = @_;
+    return length $text if length $text > BATCH_MAX_BYTES;
+    return eval { length Mojo::JSON::encode_json($text) } // 6 * length($text) + 2;
 }
 
 # The licensed database downloads. Built per call rather than held, so the
@@ -1465,10 +1504,11 @@ one: where they carry different agents, the first listed is sent, and each
 spelling is answered with its verdict.
 
 One call takes any number of addresses: everything not answered locally goes out
-in chunks of up to 1000, the most one request carries. The batch endpoint needs a
-paid plan: a free key's request of two or more addresses is a C<bad_request>
-L<InternetData::Error> for each (HTTP 402). A request of one address is answered
-as its lookup would be.
+in chunks of up to 1000 addresses and 512 KB, the most one request carries, so
+over-long lines in a list never fail the addresses sent with them. The batch
+endpoint needs a paid plan: a free key's request of two or more addresses is a
+C<bad_request> L<InternetData::Error> for each (HTTP 402). A request of one
+address is answered as its lookup would be.
 
 Perl hashes have no insertion order, so iterate your own list if order matters:
 
