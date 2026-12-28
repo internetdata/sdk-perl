@@ -101,6 +101,21 @@ sub settle {
     return ($value, $error, Time::HiRes::time() - $began);
 }
 
+# Mojolicious 9.55 sent a proxy's user name and password to the server behind it too, on
+# every request but the first of a connection, which is why Makefile.PL requires a later one.
+subtest "a proxy's login is the proxy's alone" => sub {
+    my $client = client(timeout => 10);
+    ($connects, @seen) = (0);
+    for my $ip ('8.8.8.8', '1.1.1.1', '9.9.9.9') {
+        my (undef, $error) = settle($client->lookup_p($ip));
+        is $error, undef, "$ip is answered through the proxy";
+    }
+    is scalar @seen, 3, 'each reached the origin';
+    is $connects, 1, 'on one connection, or a second request would prove nothing';
+    like $proxy_login, qr/\ABasic /, 'the proxy was given its login';
+    is_deeply [map { $_->[1] } @seen], [undef, undef, undef], 'the origin never was';
+};
+
 subtest 'a transfer is not cut off at the timeout' => sub {
     my ($bytes, $error, $took) = settle(client(timeout => 1)->database->download_bytes_p('bogon_ip_v1', 'csvgz'));
     is $error, undef, 'no error';
