@@ -859,7 +859,9 @@ sub _start_p {
     my $bound = $ua->request_timeout;
     # A number, for the reason new gives: a per-call '0.0' is otherwise a timer
     # that fires at once.
-    $ua->request_timeout(defined $timeout ? 0 + $timeout : $self->{timeout});
+    my $limit = defined $timeout ? 0 + $timeout : $self->{timeout};
+    _bound_tunnel($ua, $tx, $limit);
+    $ua->request_timeout($limit);
     my $promise = eval { $ua->start_p($tx) };
     my $failed = $@;
     $ua->request_timeout($bound);
@@ -867,6 +869,32 @@ sub _start_p {
     return $promise->catch(sub {
         die InternetData::Error->new(kind => 'network', message => "$_[0]");
     });
+}
+
+# From Mojolicious 9.56 a request sent through an HTTPS proxy is given a second
+# bound once the proxy has answered CONNECT, with the request_timeout the agent
+# holds by then, which _start_p has put back: a transfer was cut off at the
+# client's timeout, and a call's own was replaced by it. Mojo has no public way to
+# set that bound, so its timer is swapped, where Mojo keeps it, for one that ends
+# at the call's own deadline, or for none. Should Mojo move it, nothing is done.
+sub _bound_tunnel {
+    my ($ua, $tx, $limit) = @_;
+    my $began = Mojo::Util::steady_time();
+    Scalar::Util::weaken($ua);
+    $tx->on(connection => sub {
+        my ($tx, $id) = @_;
+        my $tunnel = $tx->previous;
+        return unless $tunnel && uc $tunnel->req->method eq 'CONNECT';
+        my $held = $ua && ref $ua->{connections} eq 'HASH' ? $ua->{connections}{$id} : undef;
+        return unless ref $held eq 'HASH' && $held->{timeout} && $held->{ioloop};
+        $held->{ioloop}->remove(delete $held->{timeout});
+        return unless $limit;
+        my $left = $limit - (Mojo::Util::steady_time() - $began);
+        $held->{timeout} = $held->{ioloop}->timer(($left > 0 ? $left : 0) => sub {
+            $ua->_error($id, 'Request timeout') if $ua;
+        });
+    });
+    return;
 }
 
 # Recurses through $self rather than through a self-referential closure, which
@@ -1295,9 +1323,7 @@ C<Retry-After> longer than about 24.8 days is waited out on that backoff instead
 Per-request timeout in seconds. Defaults to 30, and is overridable per call. It
 bounds each attempt, so a retried call can take longer in total, and it is
 lifted for a file transfer, which is not a request whose duration a caller can
-predict. Mojolicious 9.56 arms it again for a transfer through an HTTPS proxy, so
-give a client that downloads through one a timeout long enough for the file, or
-0.
+predict.
 
 =item ua
 
