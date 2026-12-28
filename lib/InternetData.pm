@@ -64,8 +64,11 @@ use constant NO_NULLS => 1;
 my $CLASS_DETAIL = [fields => [
     (map { [$_ => ['string']] } qw(provider provider_name confidence)), [last_seen => ['date']],
 ]];
+# Shared by the three proxy kinds; the API puts `match` on the residential and mobile
+# ones only, and may extend its values, so a string.
 my $PROXY_DETAIL = [fields => [
-    (map { [$_ => ['string']] } qw(provider provider_name)), (map { [$_ => ['date']] } qw(first_seen last_seen)),
+    (map { [$_ => ['string']] } qw(match provider provider_name)),
+    (map { [$_ => ['date']] } qw(first_seen last_seen)),
     (map { [$_ => ['integer']] } qw(hits hits_days_pct providers_num)),
 ]];
 # An ISP proxy's detail: no hit counts, and a confidence the API may extend, so a string.
