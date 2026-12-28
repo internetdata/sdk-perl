@@ -24,6 +24,9 @@ my $CHUNK = 'x' x 1024;
 # The one address the origin takes its time over.
 my $SLOW = '4.4.4.4';
 
+# How long the proxy holds back the TLS handshake with each of the origin's ports.
+my %handshake;
+
 my $app = Mojolicious->new;
 $app->log->level('fatal');
 $app->routes->get('/api/v2/database/download' => sub {
@@ -60,23 +63,28 @@ $origin->start;
 # The least CONNECT proxy: it notes the login it was given, then passes bytes along.
 my $proxy_id = Mojo::IOLoop->server({ address => '127.0.0.1' } => sub {
     my ($loop, $client) = @_;
-    my ($head, $up) = ('');
+    my ($head, $early, $tunnel, $up) = ('', '');
     $client->on(read => sub {
         my ($stream, $bytes) = @_;
         return $up->write($bytes) if $up;
+        return $early .= $bytes if $tunnel;
         $head .= $bytes;
         return unless $head =~ /\r\n\r\n\z/;
+        $tunnel = 1;
         $connects++;
         my ($port) = $head =~ /^CONNECT \S+:(\d+) /;
         ($proxy_login) = $head =~ /^Proxy-Authorization: (\S.*?)\r$/mi;
-        Mojo::IOLoop->client({ address => '127.0.0.1', port => $port } => sub {
-            my ($loop, $err, $server) = @_;
-            die "the proxy cannot reach the origin: $err" if $err;
-            $up = $server;
-            $server->on(read => sub { $client->write($_[1]) });
-            $server->on(close => sub { $client->close });
-            $client->on(close => sub { $server->close });
-            $client->write("HTTP/1.1 200 Connection established\r\n\r\n");
+        $client->write("HTTP/1.1 200 Connection established\r\n\r\n");
+        Mojo::IOLoop->timer($handshake{$port} // 0 => sub {
+            Mojo::IOLoop->client({ address => '127.0.0.1', port => $port } => sub {
+                my ($loop, $err, $server) = @_;
+                die "the proxy cannot reach the origin: $err" if $err;
+                $up = $server;
+                $server->on(read => sub { $client->write($_[1]) });
+                $server->on(close => sub { $client->close });
+                $client->on(close => sub { $server->close });
+                $server->write($early) if length $early;
+            });
         });
     });
 });
@@ -133,6 +141,29 @@ subtest "a call's own timeout below the client's is kept" => sub {
     my (undef, $error, $took) = settle(client(timeout => 10)->lookup_p($SLOW, timeout => 1));
     is $error && $error->message, 'Request timeout', "the call's timeout fires";
     cmp_ok $took, '<', 2.4, 'before the origin answers';
+};
+
+subtest "a call's own timeout is kept by a client with none" => sub {
+    my (undef, $error, $took) = settle(client(timeout => 0)->lookup_p($SLOW, timeout => 1));
+    is $error && $error->message, 'Request timeout', "the call's timeout fires";
+    cmp_ok $took, '<', 2.4, 'before the origin answers';
+};
+
+subtest "the handshake inside the tunnel has the call's own bound too" => sub {
+    local $handshake{$storage_port} = 1.5;
+    my ($bytes, $error) = settle(client(timeout => 1)->database->download_bytes_p('bogon_ip_v1', 'csvgz'));
+    is $error, undef, 'a transfer outlasts a handshake longer than the timeout';
+    is length($bytes // ''), 8 * length $CHUNK, 'and arrives whole';
+
+    local $handshake{$origin_port} = 1.5;
+    my ($answer, $failed) = settle(client(timeout => 1)->lookup_p('8.8.4.4', timeout => 10));
+    is $failed, undef, "a call's longer timeout covers it";
+    is $answer && $answer->ip, '8.8.4.4', 'and the lookup is answered';
+
+    local $handshake{$origin_port} = 2.5;
+    (undef, $failed, my $took) = settle(client(timeout => 30)->lookup_p('8.8.4.4', timeout => 1));
+    is $failed && $failed->message, 'Request timeout', "a call's shorter timeout ends it";
+    cmp_ok $took, '<', 2.4, 'before the handshake ends';
 };
 
 subtest "a call's own timeout above the client's is kept" => sub {
