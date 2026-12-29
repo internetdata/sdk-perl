@@ -262,8 +262,8 @@ our $ENTITLEMENT = [fields => [
 
 sub new {
     my ($class, %args) = @_;
-    my @unknown = sort grep { !$OPTIONS{$_} } keys %args;
-    Carp::croak("InternetData->new: unknown option(s): @unknown") if @unknown;
+    my @unknown = grep { !$OPTIONS{$_} } keys %args;
+    Carp::croak('InternetData->new: unknown option(s): ' . _names(@unknown)) if @unknown;
 
     my $concurrency = defined $args{concurrency} ? $args{concurrency} : 8;
     my $retries = defined $args{retries} ? $args{retries} : 2;
@@ -1205,8 +1205,8 @@ sub _assert_blocking_ok {
 sub _check_options {
     my ($self, $method, $options, @allowed) = @_;
     my %allowed = map { $_ => 1 } @allowed;
-    my @unknown = sort grep { !$allowed{$_} } keys %$options;
-    Carp::croak("InternetData::$method: unknown option(s): @unknown") if @unknown;
+    my @unknown = grep { !$allowed{$_} } keys %$options;
+    Carp::croak("InternetData::$method: unknown option(s): " . _names(@unknown)) if @unknown;
     # A negative or non-numeric bound would fire at once and fail the very call
     # it was meant to protect.
     my $timeout = $options->{timeout};
@@ -1216,6 +1216,12 @@ sub _check_options {
         if defined $options->{retries} && !_is_count($options->{retries}, 0);
     Carp::croak("InternetData::$method: concurrency must be a whole number, 1 or more")
         if defined $options->{concurrency} && !_is_count($options->{concurrency}, 1);
+}
+
+# Unknown options as a refusal names them. Only what reads as a name is repeated: a
+# value passed without one, an API key among them, lands where a name goes.
+sub _names {
+    return join ' ', map { /\A[A-Za-z_]{1,32}\z/ ? $_ : '(not an option name)' } sort @_;
 }
 
 # A whole number from $least, or Inf for no limit. NaN compares false with
