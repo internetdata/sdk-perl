@@ -95,7 +95,7 @@ subtest 'a login that cannot be read is refused, without repeating it' => sub {
         'bob:pa\ss', 'bob\x', 'CORP\bob:pa-ss', 'bob:123\ss', 'CORP\bob:pa/ss', 'bob\x/y', 'bob:12\3/4') {
         my $client = eval { InternetData->new(base_url => "http://$login\@127.0.0.1:1") };
         ok(!$client, "$login: refused");
-        like($@, qr{\AInternetData->new: base_url holds a login that cannot be read; percent-encode its \@ / \\ \? and # at },
+        like($@, qr{\AInternetData->new: base_url holds a login that cannot be read; percent-encode its \@ / \\ \? and #, and any \@ in a path as %40 at },
             "$login: saying what to do");
         unlike($@, qr/bob|ss\b/, "$login: and not the login");
     }
@@ -103,6 +103,26 @@ subtest 'a login that cannot be read is refused, without repeating it' => sub {
         'a socket URL with a backslash in its login: refused');
     for my $base ('http://bob:pa%2Fss%40x@127.0.0.1:1', 'http://CORP%5Cbob:pa-ss@127.0.0.1:1', 'http://secret@[::1]:1',
         'http://127.0.0.1:1/@scope') {
+        ok(eval { InternetData->new(base_url => $base) }, "'$base' is taken");
+    }
+};
+
+# Before a `/` the digits of a password read as a port, and the login's name as the host,
+# which was then sent the API key.
+subtest 'a password with a raw / ? or # is refused, and an encoded one taken' => sub {
+    my $cases = InternetDataTest::corpus()->{baseUrlLogin};
+    my @refused = (
+        @{ $cases->{refused} }, 'https://alice:123/456@[::1]', 'https://alice:123/v1/@localhost:8080',
+        'https://alice:123/a@b', 'https://alice:123/v1/pkg@two',
+    );
+    for my $base (@refused) {
+        my $client = eval { InternetData->new(base_url => $base, api_key => 'k') };
+        ok(!$client, "'$base' is refused");
+        (my $message = $@) =~ s/ at \S+ line \d+\.\n\z//;
+        like($message, qr{\AInternetData->new: base_url holds a login that cannot be read;}, 'saying why');
+        unlike($message, qr/alice|123|456|internetdata\.io|localhost/, 'and no part of the URL');
+    }
+    for my $base (@{ $cases->{accepted} }, 'https://proxy.example.test/v1/@edge', 'https://proxy.example.test/v1/@a/b') {
         ok(eval { InternetData->new(base_url => $base) }, "'$base' is taken");
     }
 };
