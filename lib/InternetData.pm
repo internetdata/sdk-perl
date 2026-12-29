@@ -309,6 +309,11 @@ sub new {
     # would carry the password.
     Carp::croak('InternetData->new: base_url holds a login that cannot be read; '
         . 'percent-encode its @ / \ ? and #, and any @ in a path as %40') if _is_misread_login($base_url);
+    # The system keeps only the low 16 bits of a larger port, so the request, API
+    # key and all, would go to another one.
+    my $port = Mojo::URL->new($base_url)->port;
+    Carp::croak("InternetData->new: base_url's port must be 65535 or below")
+        if defined $port && !($port =~ /\A[0-9]+\z/ && $port <= 65535);
 
     my $self = bless {
         # Kept out of a dump's sight (see InternetData::Hidden). The flights are the
@@ -1346,7 +1351,8 @@ and are left out of L<InternetData::Oauth/authorization_url($client_id, $redirec
 and of a dump of the client. Percent-encode a C<@>, C</>, C<\>, C<?> or C<#> in
 them. Written as itself it ends the host early, so C<new> croaks on what is left.
 That includes a C<@> in the path, unless it opens a segment holding no C<.> or
-C<:>, as in C</v1/@edge>: write any other as C<%40>.
+C<:>, as in C</v1/@edge>: write any other as C<%40>. A port past 65535 croaks
+too.
 
 =item cache_size
 

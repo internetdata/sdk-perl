@@ -127,4 +127,16 @@ subtest 'a password with a raw / ? or # is refused, and an encoded one taken' =>
     }
 };
 
+# The system keeps only the low 16 bits of a larger port, so a request to one, API key
+# and all, went to another port.
+subtest 'a port past 65535 is refused' => sub {
+    for my $base ('http://127.0.0.1:65536', 'https://api.example.com:65979', 'http://[::1]:99999999', 'http://:65536',
+        'http://user:pass@127.0.0.1:65536') {
+        my $client = eval { InternetData->new(base_url => $base, api_key => 'k') };
+        ok(!$client, "'$base' is refused");
+        like($@, qr{\AInternetData->new: base_url's port must be 65535 or below at }, 'saying why');
+    }
+    ok(eval { InternetData->new(base_url => 'http://127.0.0.1:65535') }, '65535 itself is taken');
+};
+
 done_testing();
