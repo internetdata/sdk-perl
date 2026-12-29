@@ -113,16 +113,18 @@ subtest 'a password with a raw / ? or # is refused, and an encoded one taken' =>
     my $cases = InternetDataTest::corpus()->{baseUrlLogin};
     my @refused = (
         @{ $cases->{refused} }, 'https://alice:123/456@[::1]', 'https://alice:123/v1/@localhost:8080',
-        'https://alice:123/a@b', 'https://alice:123/v1/pkg@two',
+        'https://alice:123/a@b', 'https://alice:123/v1/pkg@two', 'https://alice:123/@gateway/v1',
+        'https://alice:123/456/@gateway',
     );
     for my $base (@refused) {
         my $client = eval { InternetData->new(base_url => $base, api_key => 'k') };
         ok(!$client, "'$base' is refused");
         (my $message = $@) =~ s/ at \S+ line \d+\.\n\z//;
         like($message, qr{\AInternetData->new: base_url holds a login that cannot be read;}, 'saying why');
-        unlike($message, qr/alice|123|456|internetdata\.io|localhost/, 'and no part of the URL');
+        unlike($message, qr/alice|123|456|internetdata\.io|localhost|gateway/, 'and no part of the URL');
     }
-    for my $base (@{ $cases->{accepted} }, 'https://proxy.example.test/v1/@edge', 'https://proxy.example.test/v1/@a/b') {
+    for my $base (@{ $cases->{accepted} }, 'https://proxy.example.test/v1/@edge', 'https://proxy.example.test/v1/@a/b',
+        'http://[::1]:1/@scope') {
         ok(eval { InternetData->new(base_url => $base) }, "'$base' is taken");
     }
 };

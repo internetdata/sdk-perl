@@ -774,8 +774,9 @@ sub _lookup_chunk_p {
                 my ($found, $refused) = ($results->{ $as{$ip} }, $errors->{ $as{$ip} });
                 if (defined $found && !defined _nonconforming($LOOKUP, $found, [])) {
                     my $result = InternetData::Result->from_wire($found);
+                    # Not kept for an address written as other text, which two asked can share.
                     $self->{cache}->set(_key($ip, $agents->{$ip}), $result)
-                        if $self->{cache} && InternetData::Bogon::is_ip($ip);
+                        if $self->{cache} && InternetData::Bogon::is_ip($ip) && $as{$ip} eq $ip;
                     $answers{$ip} = $result;
                 }
                 elsif (defined $refused && !defined _nonconforming($BATCH_ERROR, $refused, [])) {
@@ -1253,9 +1254,10 @@ sub _is_web_url {
 # password, a bracketed IPv6 address having its colons; or the `@` is left in the
 # path, a query or a fragment. A backslash can leave a host that reads as one, the
 # login's own first part, so a `@` anywhere after one there is looked for by itself,
-# in a socket URL too. A password of digits before a `/` reads as a port, so a `@`
-# in the path is taken only where it opens a segment that names no host, one with
-# no `.` or `:`, as in `/v1/@edge`.
+# in a socket URL too. A password of digits before a `/` reads as a port and the
+# login's name as the host, so a `@` in the path is taken only after a host holding
+# a `.` or `:`, which such a name seldom does, and only where it opens a segment
+# holding neither, as in `https://proxy.example.com/v1/@edge`.
 sub _is_misread_login {
     my ($base) = @_;
     return 0 unless index($base, '@') >= 0;
@@ -1263,8 +1265,11 @@ sub _is_misread_login {
     return 0 unless $base =~ m{\Ahttps?://[^/?#]*([^?#]*)}i;
     my $path = $1;
     return 1 if $base =~ /[?#].*\@/s;
-    return 1 if grep { /\@/ && !/\A\@[^\@.:]*\z/ } split m{/}, $path;
-    return (Mojo::URL->new($base)->host // '') =~ /\A[^\[]*[\@:]/ ? 1 : 0;
+    my $host = Mojo::URL->new($base)->host // '';
+    return 1 if $host =~ /\A[^\[]*[\@:]/;
+    return 0 unless index($path, '@') >= 0;
+    return 1 if $host !~ /[.:]/;
+    return (grep { /\@/ && !/\A\@[^\@.:]*\z/ } split m{/}, $path) ? 1 : 0;
 }
 
 # Whether a base URL is a path, the empty one that `/` trims to included, which
@@ -1369,10 +1374,10 @@ an application serves it: C<ua>'s own, or a L<Mojolicious::Lite> one.
 A user and password in it are sent as Basic authentication where no API key is,
 and are left out of L<InternetData::Oauth/authorization_url($client_id, $redirect_uri, $code_challenge, %options)>
 and of a dump of the client. Percent-encode a C<@>, C</>, C<\>, C<?> or C<#> in
-them. Written as itself it ends the host early, so C<new> croaks on what is left.
-That includes a C<@> in the path, unless it opens a segment holding no C<.> or
-C<:>, as in C</v1/@edge>: write any other as C<%40>. A port past 65535 croaks
-too.
+them. Written as itself it ends the host early, and C<new> croaks on what is left.
+A C<@> in the path is taken only after a host holding a C<.> or C<:>, where it
+opens a segment holding neither, as in C<https://proxy.example.com/v1/@edge>:
+write any other as C<%40>. A port past 65535 croaks too.
 
 =item cache_size
 

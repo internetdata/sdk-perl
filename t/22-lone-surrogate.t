@@ -98,6 +98,18 @@ subtest 'a user_agent holding one is sent as a lookup sends it' => sub {
     is($request && $request->{query}{user_agent}, "Mozilla/5.0 \x{fffd}", 'with the same agent');
 };
 
+# Two addresses can be written as one text, so its answer is kept under neither.
+subtest 'an answer to an address written as other text is not cached' => sub {
+    my $client = client(cache_ttl => 3600);
+    my $answers = eval { $client->lookup_batch([$ZONED, '9.9.9.9']) };
+    is(ref $answers->{$ZONED}, 'InternetData::Result', 'the batch is answered');
+    $origin->reset;
+    is(ref settled($client->lookup_p('9.9.9.9')), 'InternetData::Result', 'an address written as asked');
+    is($origin->count, 0, 'is cached');
+    is(ref settled($client->lookup_p($ZONED)), 'InternetData::Result', 'one written otherwise');
+    is($origin->count, 1, 'is asked again');
+};
+
 subtest 'a request that cannot be written is each address\'s error' => sub {
     for my $form (@forms) {
         my ($name, $batch) = @$form;
