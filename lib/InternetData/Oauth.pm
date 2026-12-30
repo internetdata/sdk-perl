@@ -292,7 +292,8 @@ sub _url {
     my ($self, $path) = @_;
     # Read off the client each time, so this object holds no base URL a dump would
     # show, a login in it included.
-    return Mojo::URL->new(_issuer_base($self->{client}->_hidden->{base_url}) . $path);
+    my $client = $self->{client};
+    return $client->_with_login(Mojo::URL->new(_issuer_base($client->_hidden->{base_url}) . $path));
 }
 
 # One wait, then one exchange. Recurses through $self rather than a

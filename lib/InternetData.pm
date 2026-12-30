@@ -317,7 +317,7 @@ sub new {
         # addresses with a request under way, each a promise its waiters take the
         # answer from (see _board).
         hidden => InternetData::Hidden->new({
-            api_key => $api_key, base_url => $base_url, ua => $ua, flights => {},
+            api_key => $api_key, base_url => $base_url, login => _login($base_url), ua => $ua, flights => {},
         }),
         concurrency => 0 + $concurrency,
         retries => 0 + $retries,
@@ -1168,8 +1168,16 @@ sub _headers {
 
 sub _url {
     my ($self, $path, %query) = @_;
-    my $url = Mojo::URL->new($self->_hidden->{base_url} . $path);
+    my $url = $self->_with_login(Mojo::URL->new($self->_hidden->{base_url} . $path));
     $url->query(%query) if %query;
+    return $url;
+}
+
+# Gives a URL built on the base URL the login it sends, as bytes (see _login).
+sub _with_login {
+    my ($self, $url) = @_;
+    my $login = $self->_hidden->{login};
+    $url->userinfo($login) if defined $login;
     return $url;
 }
 
@@ -1236,6 +1244,17 @@ sub _base_url {
     $url = DEFAULT_BASE_URL unless defined $url && length $url;
     $url =~ s{/+\z}{};
     return $url;
+}
+
+# The user and password of a base URL as the bytes to send, or undef for none. Mojo passes
+# what it parsed to a Base64 encoder that dies on a character past U+00FF, so they are
+# made bytes here: a character past ASCII as its UTF-8, unless the string holds those
+# bytes already, and a percent-encoded byte as itself.
+sub _login {
+    my ($base) = @_;
+    my ($login) = $base =~ m{\A[^:/?#]+://([^/\\?#\@]+)\@} or return undef;
+    $login = Mojo::Util::encode('UTF-8', $login) unless defined Mojo::Util::decode('UTF-8', $login);
+    return Mojo::Util::url_unescape($login);
 }
 
 # Whether a string is a whole URL Mojo::UserAgent can request: a scheme it speaks
@@ -1372,6 +1391,7 @@ host name without its scheme included. A path, C</> included, is taken only wher
 an application serves it: C<ua>'s own, or a L<Mojolicious::Lite> one.
 
 A user and password in it are sent as Basic authentication where no API key is,
+as UTF-8 where they hold characters past ASCII,
 and are left out of L<InternetData::Oauth/authorization_url($client_id, $redirect_uri, $code_challenge, %options)>
 and of a dump of the client. Percent-encode a C<@>, C</>, C<\>, C<?> or C<#> in
 them: written as itself it ends the host early. So C<new> croaks on any C<@> past
