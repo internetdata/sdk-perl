@@ -307,8 +307,8 @@ sub new {
         unless _is_web_url($base_url) || (_is_path($base_url) && $ua->server->app);
     # A call of such a URL fails or goes to another host, and the sign-in link
     # would carry the password.
-    Carp::croak('InternetData->new: base_url holds a login that cannot be read; '
-        . 'percent-encode its @ / \ ? and #, and any @ in a path as %40') if _is_misread_login($base_url);
+    Carp::croak('InternetData->new: base_url holds an @ outside its login, or a login that cannot be read; '
+        . q{percent-encode the login's @ / \ ? and #, and write a literal @ as %40}) if _is_misread_login($base_url);
     # The system keeps only the low 16 bits of a larger port, so the request, API
     # key and all, would go to another one.
     my $port = Mojo::URL->new($base_url)->port;
@@ -1249,27 +1249,18 @@ sub _is_web_url {
     return length($url->host // '') || defined $url->port ? 1 : 0;
 }
 
-# Whether a login holds a `@`, `/`, `\`, `?` or `#` written as itself, which ends
-# the host early. What is left to name the host then holds a `@` or the `:` of the
-# password, a bracketed IPv6 address having its colons; or the `@` is left in the
-# path, a query or a fragment. A backslash can leave a host that reads as one, the
-# login's own first part, so a `@` anywhere after one there is looked for by itself,
-# in a socket URL too. A password of digits before a `/` reads as a port and the
-# login's name as the host, so a `@` in the path is taken only after a host holding
-# a `.` or `:`, which such a name seldom does, and only where it opens a segment
-# holding neither, as in `https://proxy.example.com/v1/@edge`.
+# Whether a base URL holds a `@` anywhere but before its one host. A `/`, `\`, `?` or `#`
+# written as itself in a login ends the host early and leaves the rest of the login, its
+# `@` included, in the path, query or fragment, so no `@` there is taken, whatever the URL
+# looks like. Both patterns cut a URL where Mojo::URL does.
 sub _is_misread_login {
     my ($base) = @_;
-    return 0 unless index($base, '@') >= 0;
-    return 1 if $base =~ m{\A[a-z+]+://[^/?#]*\\.*\@}is;
-    return 0 unless $base =~ m{\Ahttps?://[^/?#]*([^?#]*)}i;
-    my $path = $1;
-    return 1 if $base =~ /[?#].*\@/s;
-    my $host = Mojo::URL->new($base)->host // '';
-    return 1 if $host =~ /\A[^\[]*[\@:]/;
-    return 0 unless index($path, '@') >= 0;
-    return 1 if $host !~ /[.:]/;
-    return (grep { /\@/ && !/\A\@[^\@.:]*\z/ } split m{/}, $path) ? 1 : 0;
+    # One past the end of the host, or a second one before it.
+    return 1 if $base =~ m{\A[^:/?#]+://[^/\\?#]*[/\\?#].*\@}s;
+    return 1 if $base =~ m{\A[^:/?#]+://[^/\\?#]*\@[^/\\?#]*\@};
+    # One percent-encoded in a host name. A socket's path may hold one.
+    my $url = Mojo::URL->new($base);
+    return $url->protocol =~ /\Ahttps?\z/ && ($url->host // '') =~ /\@/ ? 1 : 0;
 }
 
 # Whether a base URL is a path, the empty one that `/` trims to included, which
@@ -1374,10 +1365,9 @@ an application serves it: C<ua>'s own, or a L<Mojolicious::Lite> one.
 A user and password in it are sent as Basic authentication where no API key is,
 and are left out of L<InternetData::Oauth/authorization_url($client_id, $redirect_uri, $code_challenge, %options)>
 and of a dump of the client. Percent-encode a C<@>, C</>, C<\>, C<?> or C<#> in
-them. Written as itself it ends the host early, and C<new> croaks on what is left.
-A C<@> in the path is taken only after a host holding a C<.> or C<:>, where it
-opens a segment holding neither, as in C<https://proxy.example.com/v1/@edge>:
-write any other as C<%40>. A port past 65535 croaks too.
+them: written as itself it ends the host early. So C<new> croaks on any C<@> past
+the host, in the path, query or fragment: write a literal one there as C<%40>.
+A port past 65535 croaks too.
 
 =item cache_size
 

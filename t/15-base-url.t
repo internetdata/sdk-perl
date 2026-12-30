@@ -87,6 +87,9 @@ subtest 'so does a process with a shared application, as a Lite one is' => sub {
     serves_from_the_app('shared, no agent given');
 };
 
+# The one message for every `@` outside a login before the host.
+my $AT_REFUSAL = qr{\AInternetData->new: base_url holds an \@ outside its login, or a login that cannot be read; percent-encode the login's \@ / \\ \? and #, and write a literal \@ as %40 at };
+
 # A `@`, `/`, `\`, `?` or `#` written as itself in a login ends the host early: a
 # call of such a URL fails or goes to a host named by the login, and the sign-in
 # link carried the password.
@@ -95,14 +98,12 @@ subtest 'a login that cannot be read is refused, without repeating it' => sub {
         'bob:pa\ss', 'bob\x', 'CORP\bob:pa-ss', 'bob:123\ss', 'CORP\bob:pa/ss', 'bob\x/y', 'bob:12\3/4') {
         my $client = eval { InternetData->new(base_url => "http://$login\@127.0.0.1:1") };
         ok(!$client, "$login: refused");
-        like($@, qr{\AInternetData->new: base_url holds a login that cannot be read; percent-encode its \@ / \\ \? and #, and any \@ in a path as %40 at },
-            "$login: saying what to do");
+        like($@, $AT_REFUSAL, "$login: saying what to do");
         unlike($@, qr/bob|ss\b/, "$login: and not the login");
     }
     ok(!eval { InternetData->new(base_url => 'http+unix://CORP\bob:pa-ss@%2Ftmp%2Fx.sock') },
         'a socket URL with a backslash in its login: refused');
-    for my $base ('http://bob:pa%2Fss%40x@127.0.0.1:1', 'http://CORP%5Cbob:pa-ss@127.0.0.1:1', 'http://secret@[::1]:1',
-        'http://127.0.0.1:1/@scope') {
+    for my $base ('http://bob:pa%2Fss%40x@127.0.0.1:1', 'http://CORP%5Cbob:pa-ss@127.0.0.1:1', 'http://secret@[::1]:1') {
         ok(eval { InternetData->new(base_url => $base) }, "'$base' is taken");
     }
 };
@@ -120,13 +121,42 @@ subtest 'a password with a raw / ? or # is refused, and an encoded one taken' =>
         my $client = eval { InternetData->new(base_url => $base, api_key => 'k') };
         ok(!$client, "'$base' is refused");
         (my $message = $@) =~ s/ at \S+ line \d+\.\n\z//;
-        like($message, qr{\AInternetData->new: base_url holds a login that cannot be read;}, 'saying why');
+        like($message, qr{\AInternetData->new: base_url holds an \@ outside its login}, 'saying why');
         unlike($message, qr/alice|123|456|internetdata\.io|localhost|gateway/, 'and no part of the URL');
     }
-    for my $base (@{ $cases->{accepted} }, 'https://proxy.example.test/v1/@edge', 'https://proxy.example.test/v1/@a/b',
-        'http://[::1]:1/@scope') {
+    for my $base (@{ $cases->{accepted} }, 'https://user:p%40ss@proxy.example.test/', 'https://proxy.example.test/v1/%40edge',
+        'http://[::1]:1/%40scope') {
         ok(eval { InternetData->new(base_url => $base) }, "'$base' is taken");
     }
+};
+
+# No path, query or fragment is exempt, whatever the host or the segment looks like: each
+# exemption fitted some password. A literal `@` there is written `%40`.
+subtest 'an @ past the host is refused, every one' => sub {
+    my @refused = (
+        'https://proxy.example.test/v1/@edge', 'https://proxy.example.test/v1/@a/b', 'https://proxy.example.test/a@b',
+        'https://proxy.example.test/@v1', 'http://127.0.0.1:1/@scope', 'http://[::1]:1/@scope', 'http://:1/@x',
+        'https://proxy.example.test/v1?to=@edge', 'https://proxy.example.test/v1#@edge', 'https://proxy.example.test/@',
+        # A backslash, a tab, `//` or a second `@` moves where the host ends.
+        'https://alice:123\@gateway', 'https://alice:12\3/@gateway.example.test', "https://alice:12\t/3\@gateway.example.test",
+        'https://alice:12//3@gateway.example.test', 'https://alice:12@34@gateway.example.test',
+        "https://alice:123\n/456\@gateway.example.test", 'HTTPS://alice:123/456@gateway.example.test',
+        # A host that holds an `@` once it is decoded.
+        'https://alice%40gateway.example.test',
+        'http+unix://%2Ftmp%2Fx.sock/v1/@edge', 'http+unix://alice:123/456@%2Ftmp%2Fx.sock',
+        'http+unix://alice:12@34@%2Ftmp%2Fx.sock',
+        # A Mojo::URL is read as the text it prints, which writes a second `@` as `%40`.
+        map { Mojo::URL->new($_) } 'https://alice:123/456@gateway.example.test', 'https://alice:123?456@gateway.example.test',
+            'https://alice:123#456@gateway.example.test', 'https://alice:12@34@gateway.example.test',
+    );
+    for my $base (@refused) {
+        (my $shown = "$base") =~ s/([\t\n])/sprintf('\\x%02x', ord $1)/ge;
+        my $client = eval { InternetData->new(base_url => $base, api_key => 'k') };
+        ok(!$client, "'$shown' is refused");
+        like($@, $AT_REFUSAL, "$shown: saying what to do");
+    }
+    # A socket's own path may hold one, percent-encoded as the host it is.
+    ok(eval { InternetData->new(base_url => 'http+unix://%2Fhome%2Fa%40b%2Fx.sock') }, 'a socket path holding one is taken');
 };
 
 # The system keeps only the low 16 bits of a larger port, so a request to one, API key
