@@ -7,6 +7,9 @@ use Test::More;
 use InternetData 'is_bogon';
 use InternetDataTest;
 
+# A case's address may be past ASCII, and each test's name prints it.
+binmode Test::More->builder->$_, ':encoding(UTF-8)' for qw(output failure_output todo_output);
+
 my $cases = InternetDataTest::corpus()->{isBogon};
 plan tests => 2 * @$cases + 15;
 
