@@ -260,7 +260,7 @@ The field names this answer carried, in wire order.
 
 =head2 raw
 
-The decoded response body, untouched. Treat it, and the result itself, as read
-only: the cache hands the same object to every later caller of an address.
+The decoded response body, untouched. Each call gets its own copy of an answer,
+so an edit of the result or of this reaches no other caller.
 
 =cut

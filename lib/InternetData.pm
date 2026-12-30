@@ -12,6 +12,7 @@ use Mojo::URL;
 use Mojo::UserAgent;
 use Mojo::Util ();
 use Scalar::Util ();
+use Storable ();
 use overload ();
 
 use InternetData::AsnResult;
@@ -379,11 +380,11 @@ sub lookup_p {
     my $key = _key($ip, $agent);
     if ($self->{cache}) {
         my $hit = $self->{cache}->get($key);
-        return _answer_p($hit) if $hit;
+        return _answer_p(_own($hit)) if $hit;
         # A miss for an address already in flight, for a lookup or a batch,
         # takes that request's answer rather than sending its own.
         my $flying = $self->_hidden->{flights}{$key};
-        return $flying->then(\&_answer_p) if $flying;
+        return $flying->then(sub { _answer_p(_own(shift)) }) if $flying;
     }
 
     my $flight = $self->_board($key);
@@ -408,7 +409,7 @@ sub lookup_p {
             # never reach this far.
             $self->{cache}->set($key, $result) if $self->{cache};
             $self->_land($key, $flight, 1, $result);
-            return _answer_p($result);
+            return _answer_p($self->{cache} ? _own($result) : $result);
         },
         sub {
             my $error = shift;
@@ -416,6 +417,17 @@ sub lookup_p {
             return Mojo::Promise->reject($error);
         },
     );
+}
+
+# A copy of an answer for one caller. An answer holds hashes and lists, so an edit of the
+# one the cache holds would reach every later caller of the address. The copy keeps what
+# the result and its raw body share. A program may tell Storable not to bless what it
+# reads, which would leave a copy with no methods. An error is returned as it is.
+sub _own {
+    my ($answer) = @_;
+    return $answer unless Scalar::Util::blessed($answer) && $answer->isa('InternetData::Result');
+    local $Storable::flags = 6;
+    return Storable::dclone($answer);
 }
 
 # A capped answer, one carrying `cap_reached`, is a failed call: it raises a
@@ -655,6 +667,8 @@ sub lookup_batch_p {
     return $done->then(sub {
         return { map {
             my $answer = $answers{ InternetData::Bogon::wire($_) };
+            # The cache and the flights may hold it too.
+            $answer = _own($answer) if $self->{cache};
             ($_ => _capped($answer) || $answer);
         } @asked };
     });
