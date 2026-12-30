@@ -160,15 +160,23 @@ subtest 'an @ past the host is refused, every one' => sub {
 };
 
 # The system keeps only the low 16 bits of a larger port, so a request to one, API key
-# and all, went to another port.
-subtest 'a port past 65535 is refused' => sub {
+# and all, went to another port. Text Mojo cannot read as a port stays in the host, and
+# every call of such a client failed.
+subtest 'a port that is no number from 1 to 65535 is refused' => sub {
     for my $base ('http://127.0.0.1:65536', 'https://api.example.com:65979', 'http://[::1]:99999999', 'http://:65536',
-        'http://user:pass@127.0.0.1:65536') {
+        'http://user:pass@127.0.0.1:65536', 'http://127.0.0.1:abc', 'http://127.0.0.1:abc/v1', 'http://127.0.0.1:',
+        'http://127.0.0.1:0', 'http://:0', 'http://127.0.0.1:-1', 'http://127.0.0.1:+80', 'http://127.0.0.1:80a',
+        'http://127.0.0.1: 80', 'http://[::1]:abc', 'http://[::1]:', 'http://[::1]8080', 'http://localhost:80:80',
+        'https://user:p%40ss@api.example.com:443x', "http://127.0.0.1:\x{ff18}\x{ff10}", 'http://127.0.0.1%3Aabc') {
+        (my $shown = $base) =~ s/([^\x20-\x7e])/sprintf('\\x{%x}', ord $1)/ge;
         my $client = eval { InternetData->new(base_url => $base, api_key => 'k') };
-        ok(!$client, "'$base' is refused");
-        like($@, qr{\AInternetData->new: base_url's port must be 65535 or below at }, 'saying why');
+        ok(!$client, "'$shown' is refused");
+        like($@, qr{\AInternetData->new: base_url's port must be a number from 1 to 65535 at }, "$shown: saying why");
     }
-    ok(eval { InternetData->new(base_url => 'http://127.0.0.1:65535') }, '65535 itself is taken');
+    for my $base ('http://127.0.0.1:1', 'http://127.0.0.1:65535', 'http://127.0.0.1:000080', 'http://[::1]',
+        'http://[::1]:8080/v1', 'https://api.example.com', 'http+unix://%2Ftmp%2Fa%3Ab.sock') {
+        ok(eval { InternetData->new(base_url => $base) }, "'$base' is taken");
+    }
 };
 
 done_testing();

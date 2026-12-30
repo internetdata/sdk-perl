@@ -309,11 +309,8 @@ sub new {
     # would carry the password.
     Carp::croak('InternetData->new: base_url holds an @ outside its login, or a login that cannot be read; '
         . q{percent-encode the login's @ / \ ? and #, and write a literal @ as %40}) if _is_misread_login($base_url);
-    # The system keeps only the low 16 bits of a larger port, so the request, API
-    # key and all, would go to another one.
-    my $port = Mojo::URL->new($base_url)->port;
-    Carp::croak("InternetData->new: base_url's port must be 65535 or below")
-        if defined $port && !($port =~ /\A[0-9]+\z/ && $port <= 65535);
+    Carp::croak("InternetData->new: base_url's port must be a number from 1 to 65535")
+        if _has_bad_port($base_url);
 
     my $self = bless {
         # Kept out of a dump's sight (see InternetData::Hidden). The flights are the
@@ -1263,6 +1260,18 @@ sub _is_misread_login {
     return $url->protocol =~ /\Ahttps?\z/ && ($url->host // '') =~ /\@/ ? 1 : 0;
 }
 
+# Whether a base URL names a port that is no number from 1 to 65535. The system keeps only
+# the low 16 bits of a larger one, so the request, API key and all, would go to another.
+# Text that is no digits stays in the host, where Mojo::UserAgent fails every call.
+sub _has_bad_port {
+    my $url = Mojo::URL->new(shift);
+    my $port = $url->port;
+    return 1 if defined $port && !($port =~ /\A[0-9]+\z/ && $port >= 1 && $port <= 65535);
+    return 0 unless $url->protocol =~ /\Ahttps?\z/;
+    # A `:` or `]` outside a bracketed IPv6 address has such text beside it.
+    return ($url->host // '') =~ /\A(?!\[[^\]]*\]\z).*[:\]]/s ? 1 : 0;
+}
+
 # Whether a base URL is a path, the empty one that `/` trims to included, which
 # only an application inside the user agent serves.
 sub _is_path {
@@ -1367,7 +1376,7 @@ and are left out of L<InternetData::Oauth/authorization_url($client_id, $redirec
 and of a dump of the client. Percent-encode a C<@>, C</>, C<\>, C<?> or C<#> in
 them: written as itself it ends the host early. So C<new> croaks on any C<@> past
 the host, in the path, query or fragment: write a literal one there as C<%40>.
-A port past 65535 croaks too.
+A port that is no number from 1 to 65535 croaks too.
 
 =item cache_size
 
